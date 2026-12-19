@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مكتبة المذاكرة</title>
-<meta name="claude:search" content="مكتبة لتخزين الكتب والملفات الدراسية لطالب علمي علوم، مقسمة على المواد (عربي، إنجليزي، لغة ثانية، أحياء، كيمياء، فيزياء، جيولوجيا، دين). تفتح ملفات PDF والصور والصوت والفيديو وWord والنصوص في عارض مناسب لكل نوع، وتتذكر آخر صفحة وتدعم العلامات والفهرس والوضع الليلي. تشبه تطبيقات قراءة الكتب ومديري الملفات.">
-<meta name="description" content="مكتبة ملفات دراسية تعمل بدون إنترنت: كتب PDF وصور وصوت وفيديو وWord في مكان واحد مع عارض مريح يتذكر آخر صفحة.">
+<title>كتبي 🥼</title>
+<meta name="claude:search" content="كتبي: مكتبة لتخزين الكتب والملفات الدراسية لطالب علمي علوم، مقسمة على المواد (عربي، إنجليزي، لغة ثانية، أحياء، كيمياء، فيزياء، جيولوجيا، دين). تفتح ملفات PDF والصور والصوت والفيديو وWord والنصوص في عارض مناسب لكل نوع، وتتذكر آخر صفحة وتدعم العلامات والفهرس والوضع الليلي. تشبه تطبيقات قراءة الكتب ومديري الملفات.">
+<meta name="description" content="كتبي، مكتبة ملفات دراسية تعمل بدون إنترنت: كتب PDF وصور وصوت وفيديو وWord في مكان واحد مع عارض مريح يتذكر آخر صفحة.">
+<meta name="apple-mobile-web-app-title" content="كتبي">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b3d34">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -27,7 +30,7 @@
   <header class="top">
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="7" y="7" width="18" height="18"/><rect x="7" y="7" width="18" height="18" transform="rotate(45 16 16)"/><circle cx="16" cy="16" r="3" fill="currentColor" stroke="none"/></svg>
-      <div><h1>مكتبة المذاكرة</h1><small>علمي علوم</small></div>
+      <div><h1>كتبي 🥼</h1><small>علمي علوم</small></div>
     </div>
     <label class="search"><span class="sr">بحث</span>
       <input id="q" type="search" placeholder="ابحث باسم الملف أو المادة" autocomplete="off">
@@ -68,6 +71,7 @@
     <div id="vTools" class="vtools"></div>
   </div>
   <div class="vbody">
+    <div id="vDim" class="vdim" aria-hidden="true"></div>
     <aside id="vSide" class="vside" hidden></aside>
     <div id="vStage" class="stage"></div>
   </div>
