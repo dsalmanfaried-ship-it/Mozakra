@@ -1,0 +1,20 @@
+{
+  "name": "mozakra-library",
+  "version": "1.1.0",
+  "description": "مكتبة المذاكرة: مكتبة ملفات دراسية تعمل بدون إنترنت مع عارض PDF وصور وصوت وفيديو وWord",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes serve src -l 8080",
+    "vendor": "node scripts/vendor.mjs",
+    "check": "node --check src/js/app.js && node --check src/sw.js"
+  },
+  "devDependencies": {
+    "@fontsource/aref-ruqaa": "5.0.8",
+    "@fontsource/cairo": "5.0.18",
+    "@fontsource/reem-kufi": "5.0.8",
+    "mammoth": "1.6.0",
+    "pdfjs-dist": "3.11.174"
+  }
+}
