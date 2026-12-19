@@ -1,5 +1,5 @@
 /* Service worker: caches the whole app so it works fully offline. Bump VERSION on every change. */
-const VERSION = 'v1.6.0';
+const VERSION = 'v1.7.0';
 const CACHE = `mozakra-${VERSION}`;
 const PRECACHE = ["./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener('install', event => {

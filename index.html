@@ -381,6 +381,63 @@ dialog[open]{animation:dlgIn .22s ease}
 .vtools .tval{min-width:3.4em}
 @media (max-width:700px){.vbar{padding:8px 10px}.vtools{gap:8px}}
 
+
+/* ===== dictation: mic button inside every text field ===== */
+.micwrap{position:relative;display:block;width:100%}
+.micwrap>input,.micwrap>textarea{padding-inline-end:46px!important}
+.micwrap.srch>input{padding-inline-end:78px!important}
+.mic{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.micwrap.srch .mic{inset-inline-end:32px}
+.micwrap.ta .mic{top:6px;transform:none}
+.mic svg{width:20px;height:20px}
+.mic:hover{background:var(--surface2);color:var(--ink)}
+.mic.live{background:#d93025;color:#fff;animation:micpulse 1.2s ease-out infinite}
+@keyframes micpulse{0%{box-shadow:0 0 0 0 rgba(217,48,37,.55)}100%{box-shadow:0 0 0 13px rgba(217,48,37,0)}}
+.tsel.sm{height:34px;font-size:.85rem;padding:0 8px}
+.foot .dict{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:center;width:100%}
+
+/* ===== notes: pins, panel, editor ===== */
+.nts{position:absolute;inset:0;z-index:4;pointer-events:none}
+.npin{position:absolute;left:calc(var(--x)*100%);top:calc(var(--y)*100%);transform:translate(-50%,calc(-100% - 7px));pointer-events:auto;width:34px;height:34px;padding:0;display:grid;place-items:center;font-size:16px;line-height:1;border-radius:50%;border:2px solid #fff;background:var(--gold,#c9a227);color:#1a1a1a;box-shadow:0 2px 7px rgba(0,0,0,.4);cursor:pointer}
+.npin::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+.npin.v{background:#2f7d5b;color:#fff}
+.npin.flash{animation:pinflash .55s ease-in-out 4}
+@keyframes pinflash{0%,100%{transform:translate(-50%,calc(-100% - 7px)) scale(1)}50%{transform:translate(-50%,calc(-100% - 7px)) scale(1.5)}}
+.npin.inl{position:relative;left:auto;top:auto;transform:none;display:inline-grid;vertical-align:middle;margin-inline-start:8px;width:28px;height:28px;font-size:14px;animation:none}
+.npin.inl::after{display:none}
+.imgpins{position:absolute;top:50%;left:50%;pointer-events:none}
+.imgpins .npin{transform:translate(-50%,calc(-100% - 7px)) rotate(calc(var(--rot,0)*-1deg));transform-origin:50% 100%}
+.imgbox img{inset-inline-start:auto!important;left:50%}
+.stage.noting .pg{cursor:copy;outline:2px dashed var(--gold,#c9a227);outline-offset:2px}
+.stage.noting .textLayer{pointer-events:none;user-select:none;-webkit-user-select:none}
+.stage.noting .imgbox{outline:2px dashed var(--gold,#c9a227);outline-offset:3px;cursor:copy}
+.docstage.noting .doc{outline:2px dashed var(--gold,#c9a227);outline-offset:3px}
+.docstage.noting .doc :is(p,li,h1,h2,h3,h4,h5,h6,td,th){cursor:copy}
+.docstage.noting .doc :is(p,li,h1,h2,h3,h4,h5,h6,td,th):hover{background:color-mix(in srgb,var(--gold,#c9a227) 28%,transparent);border-radius:6px}
+.doc .hasnote{background:color-mix(in srgb,#f2c94c 24%,transparent);border-radius:6px;box-shadow:-3px 0 0 var(--gold,#c9a227)}
+.doc .flash{animation:blockflash .6s ease-in-out 3}
+@keyframes blockflash{50%{background:color-mix(in srgb,var(--gold,#c9a227) 55%,transparent)}}
+.vtabs button{font-size:.82rem;padding-inline:1px;white-space:nowrap}
+.ncount{color:var(--ink);font-weight:600}
+
+.nl{display:flex;flex-direction:column;gap:8px}
+.nhead{display:flex;justify-content:flex-end}
+.nrow{display:flex;gap:6px;align-items:flex-start;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.nrow .lnk{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:start;border:0;background:none;padding:6px;border-radius:8px}
+.nrow .lnk:hover{background:var(--surface2)}
+.nloc{font-size:.78rem;font-weight:700;color:var(--muted)}
+.nq{font-size:.84rem;color:var(--muted);border-inline-start:3px solid var(--gold,#c9a227);padding-inline-start:8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nq.big{display:block;font-size:.95rem;line-height:1.7}
+.ntx{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nplay.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+
+.nedit{display:flex;flex-direction:column;gap:12px}
+.nedit .nta{height:auto;min-height:120px;padding:10px;line-height:1.7;resize:vertical;font:inherit;display:block}
+.vbox{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface2)}
+.vbox audio{width:100%}
+.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rec-live{color:#d93025;font-variant-numeric:tabular-nums;animation:recblink 1s ease-in-out infinite}
+@keyframes recblink{50%{opacity:.35}}
 </style>
 </head>
 <body>
@@ -400,7 +457,7 @@ dialog[open]{animation:dlgIn .22s ease}
       <div><h1>كتبي 🥼</h1><small>علمي علوم</small></div>
     </div>
     <label class="search"><span class="sr">بحث</span>
-      <input id="q" type="search" placeholder="ابحث باسم الملف أو المادة" autocomplete="off">
+      <input id="q" type="search" placeholder="ابحث باسم الملف أو المادة أو الملحوظات" autocomplete="off">
     </label>
     <select id="sort" class="tsel" aria-label="الترتيب">
       <option value="recent">آخر ما فتحته</option>
@@ -424,6 +481,7 @@ dialog[open]{animation:dlgIn .22s ease}
 
   <footer class="foot">
     <span class="bk"><button id="bkSave" class="btn" type="button">💾 حفظ نسخة احتياطية</button><button id="bkLoad" class="btn" type="button">📂 استرجاع نسخة</button></span>
+    <span class="dict" id="dictBox"></span>
     <span id="store"></span>
     <span id="net"></span>
     <span>الملفات محفوظة في متصفحك على هذا الجهاز فقط ولا تُرفع لأي مكان.</span>
@@ -556,6 +614,157 @@ function toast(msg, win) {
   t.textContent = msg; t.hidden = false; t.classList.toggle('win', !!win);
   clearTimeout(toastT);
   toastT = setTimeout(() => { t.hidden = true; }, win ? 4200 : 3200);
+}
+
+/* ---------- dictation: speech to text in every text field ---------- */
+const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+const DLANGS = [['ar-EG', 'عربي (مصر)'], ['ar-SA', 'عربي فصحى'], ['en-US', 'English'], ['fr-FR', 'Français']];
+const dictLang = () => ls.get('mz-dlang', 'ar-EG');
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const joinSp = (a, b) => !a ? (b || '') : !b ? a : (/\s$/.test(a) ? a : a + ' ') + b.replace(/^\s+/, '');
+let dictNow = null;
+const stopDictation = () => { try { dictNow?.stop(); } catch { /* ignore */ } };
+const micSvg = () => svgEl('<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>');
+
+/* is there an on-device speech pack for this language? 'available' means it works with no internet */
+async function localSpeechState(lang) {
+  try { if (SRClass && SRClass.available) return await SRClass.available({ langs: [lang], processLocally: true }); } catch { /* older browser */ }
+  return null;
+}
+async function installLocalSpeech(lang) {
+  try { if (SRClass && SRClass.install) return !!(await SRClass.install({ langs: [lang], processLocally: true })); } catch { /* ignore */ }
+  return false;
+}
+async function updateDictStatus() {
+  const el = $('#dstat'); if (!el) return;
+  if (!SRClass) { el.textContent = 'المتصفح ده مفيهوش إملاء صوتي (جرّب Chrome)'; return; }
+  const st = await localSpeechState(dictLang());
+  el.textContent = st === 'available' ? 'الإملاء بدون نت: جاهز ✓'
+    : st === 'downloadable' ? 'الإملاء بدون نت: محتاج تنزيل مرة واحدة بالنت'
+    : st === 'downloading' ? 'بتنزّل حزمة اللغة…'
+    : st === 'unavailable' ? 'الإملاء للغة دي محتاج إنترنت'
+    : 'الإملاء في المتصفح ده محتاج إنترنت';
+}
+async function prepareOfflineDictation() {
+  if (!SRClass) { toast('المتصفح ده مفيهوش إملاء صوتي. افتح التطبيق من Chrome.'); return; }
+  const lang = dictLang(), st = await localSpeechState(lang);
+  if (st === null) toast('المتصفح ده مبيدعمش الإملاء على الجهاز نفسه، فالإملاء هيحتاج إنترنت. التسجيل الصوتي بيشتغل بدون نت عادي.');
+  else if (st === 'available') toast('الإملاء بدون نت جاهز للغة دي ✓', true);
+  else if (st === 'unavailable') toast('اللغة دي مش متاحة على الجهاز في متصفحك.');
+  else if (!navigator.onLine) toast('اتصل بالإنترنت مرة واحدة عشان تتنزّل حزمة اللغة.');
+  else {
+    toast('بنزّل حزمة اللغة… استنى شوية');
+    const ok = await installLocalSpeech(lang);
+    toast(ok ? 'تمام، الإملاء هيشتغل بدون نت ✓' : 'ماتنزّلتش الحزمة. جرّب تاني.', ok);
+  }
+  updateDictStatus();
+}
+function langSelect() {
+  return h('select', {
+    class: 'tsel sm dl', 'aria-label': 'لغة الإملاء الصوتي',
+    onchange: e => { ls.set('mz-dlang', e.target.value); document.querySelectorAll('select.dl').forEach(x => { x.value = e.target.value; }); const el = $('#dstat'); if (el) el.textContent = ''; }
+  }, DLANGS.map(([v, l]) => h('option', { value: v, selected: v === dictLang() }, l)));
+}
+function initDictUI() {
+  const box = $('#dictBox'); if (!box) return;
+  box.replaceChildren(h('span', {}, '🎤 لغة الإملاء:'), langSelect(),
+    h('button', { class: 'btn', type: 'button', onclick: prepareOfflineDictation }, 'تجهيز الإملاء بدون نت'), h('span', { id: 'dstat' }));
+}
+
+async function toggleDictation(el, btn) {
+  if (!SRClass) { toast('المتصفح ده مفيهوش الإملاء الصوتي. افتح التطبيق من Chrome أو Edge.'); return; }
+  if (dictNow) { const same = dictNow.el === el; dictNow.stop(); if (same) return; }
+  const lang = dictLang();
+  let memo = null; const stP = () => memo || (memo = localSpeechState(lang));
+  let local = false;
+  if (!navigator.onLine) {
+    const st = await stP();
+    if (st !== 'available') {
+      toast(st === 'downloadable' || st === 'downloading'
+        ? 'الإملاء بدون نت محتاج تنزيل حزمة اللغة مرة واحدة وإنت متصل بالنت (زر «تجهيز الإملاء بدون نت» تحت). تقدر تسجّل صوتك عادي.'
+        : 'الإملاء الصوتي في متصفحك محتاج إنترنت. تقدر تسجّل تعليق صوتي بدون نت.');
+      return;
+    }
+    local = true;
+  }
+  runDictation(el, btn, lang, local, stP);
+}
+
+function runDictation(el, btn, lang, local, stP) {
+  const s = { el, btn, local, active: true, committed: '', fin: '', err: null, rec: null, empty: 0 };
+  const focused = document.activeElement === el && el.selectionStart != null;
+  const a = focused ? el.selectionStart : el.value.length, b = focused ? el.selectionEnd : a;
+  const before = el.value.slice(0, a), after = el.value.slice(b);
+  const render = (fin, inter) => {
+    let add = joinSp(fin, inter).replace(/^\s+/, '');
+    if (before && add && !/\s$/.test(before)) add = ' ' + add;
+    const tail = after && add && !/^\s/.test(after) && !/\s$/.test(add) ? ' ' : '';
+    el.value = before + add + tail + after;
+    const pos = (before + add).length; try { el.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const finish = () => {
+    s.active = false; btn.classList.remove('live'); btn.setAttribute('aria-pressed', 'false'); btn.title = 'اكتب بصوتك';
+    el.removeEventListener('keydown', onKey);
+    if (dictNow === s) dictNow = null;
+  };
+  const onKey = () => s.stop();
+  s.stop = () => {
+    if (!s.active) return;
+    s.active = false;
+    try { s.rec?.stop(); } catch { finish(); return; }
+    setTimeout(() => { if (dictNow === s) finish(); }, 2500);
+  };
+  const spawn = () => {
+    const r = new SRClass(); let heard = false;
+    r.lang = lang; r.interimResults = true; r.continuous = !IS_ANDROID; r.maxAlternatives = 1;
+    if (s.local) { try { r.processLocally = true; } catch { /* ignore */ } }
+    r.onresult = ev => {
+      heard = true; let fin = '', inter = '';
+      for (let i = 0; i < ev.results.length; i++) { const res = ev.results[i]; if (res.isFinal) fin += res[0].transcript; else inter += res[0].transcript; }
+      s.fin = fin; render(joinSp(s.committed, fin), inter);
+    };
+    r.onerror = ev => { s.err = ev.error; };
+    r.onend = async () => {
+      s.committed = joinSp(s.committed, s.fin); s.fin = '';
+      if (!s.active) { finish(); return; }
+      const err = s.err; s.err = null;
+      if (err === 'not-allowed' || err === 'service-not-allowed') { toast('اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع'); finish(); return; }
+      if (err === 'audio-capture') { toast('مفيش ميكروفون شغال في الجهاز'); finish(); return; }
+      if (err === 'language-not-supported') { toast('اللغة دي مش مدعومة للإملاء في متصفحك. غيّرها من «لغة الإملاء».'); finish(); return; }
+      if (err === 'network') {
+        if (!s.local && (await stP()) === 'available') { s.local = true; spawn(); return; }
+        toast('الإملاء محتاج إنترنت. جهّز الإملاء بدون نت من آخر الصفحة، أو سجّل صوتك.'); finish(); return;
+      }
+      s.empty = heard ? 0 : s.empty + 1;
+      if (s.empty >= 2) { toast('ما سمعتش حاجة. اضغط 🎤 وجرّب تاني.'); finish(); return; }
+      spawn();
+    };
+    try { r.start(); s.rec = r; } catch { toast('تعذر تشغيل الميكروفون'); finish(); }
+  };
+  dictNow = s;
+  btn.classList.add('live'); btn.setAttribute('aria-pressed', 'true'); btn.title = 'اضغط عشان توقف';
+  el.addEventListener('keydown', onKey);
+  if (!ls.get('mz-dhint', false)) { ls.set('mz-dhint', true); toast('🎤 بسمعك، اتكلم. اضغط الميكروفون تاني لما تخلّص.'); }
+  spawn();
+}
+
+function micBtn(el) {
+  const b = h('button', { type: 'button', class: 'mic', 'aria-label': 'إملاء صوتي: اكتب بصوتك', 'aria-pressed': 'false', title: 'اكتب بصوتك' }, micSvg());
+  b.addEventListener('pointerdown', e => e.preventDefault()); /* keep the caret where it is */
+  b.addEventListener('click', () => toggleDictation(el, b));
+  return b;
+}
+const MIC_SEL = 'input:not([type]), input[type="text"], input[type="search"], textarea';
+function wrapMic(el) {
+  if (el.dataset.mic || el.closest('.micwrap') || !el.parentNode) return;
+  el.dataset.mic = '1';
+  const w = h('span', { class: 'micwrap' + (el.tagName === 'TEXTAREA' ? ' ta' : '') + (el.type === 'search' ? ' srch' : '') });
+  el.replaceWith(w); w.append(el, micBtn(el));
+}
+function micify(root) {
+  if (root.matches?.(MIC_SEL)) wrapMic(root);
+  root.querySelectorAll?.(MIC_SEL).forEach(wrapMic);
 }
 
 /* ---------- storage (IndexedDB, with in-memory fallback) ---------- */
@@ -697,7 +906,7 @@ function sortedFiltered() {
   if (S.view === 'fav') list = list.filter(f => f.fav);
   else if (S.view !== 'all') list = list.filter(f => f.subject === S.view);
   const q = S.q.trim().toLowerCase();
-  if (q) list = list.filter(f => (f.name + ' ' + subj(f.subject).name).toLowerCase().includes(q));
+  if (q) list = list.filter(f => (f.name + ' ' + subj(f.subject).name + ' ' + (f.notes || []).map(n => (n.text || '') + ' ' + (n.q || '')).join(' ')).toLowerCase().includes(q));
   const order = allSubjects().map(s => s.id);
   const by = {
     recent: (a, b) => (b.opened || 0) - (a.opened || 0) || b.added - a.added,
@@ -744,7 +953,8 @@ function card(f, i = 0, showSubj = true) {
     h('div', { class: 'cbody' },
       h('h3', { title: f.name }, f.name),
       h('div', { class: 'meta' }, showSubj ? h('span', { class: 'tag' }, s.name) : null,
-        h('span', {}, f.kind === 'pdf' && f.total ? f.total + ' صفحة' : KIND_LABEL[f.kind]), h('span', {}, fmtSize(f.size))),
+        h('span', {}, f.kind === 'pdf' && f.total ? f.total + ' صفحة' : KIND_LABEL[f.kind]), h('span', {}, fmtSize(f.size)),
+        f.notes && f.notes.length ? h('span', { class: 'ncount' }, '📝 ' + f.notes.length) : null),
       prog ? h('div', { class: 'meta' }, progressText(f)) : null,
       prog ? h('div', { class: 'prog' }, h('i', { style: `width:${Math.round(f.prog * 100)}%` })) : null),
     h('div', { class: 'cact' },
@@ -972,6 +1182,7 @@ function editFile(f) {
       {
         label: 'حذف الملف', cls: 'danger', run: async btn => {
           if (!armed) { armed = true; btn.textContent = 'اضغط تاني للتأكيد'; return false; }
+          for (const n of (f.notes || [])) if (n.vid) await DB.del('blobs', vkey(n.id)).catch(() => {});
           await DB.del('files', f.id); await DB.del('blobs', f.id);
           S.files = S.files.filter(x => x.id !== f.id);
           if (thumbUrls.has(f.id)) { URL.revokeObjectURL(thumbUrls.get(f.id)); thumbUrls.delete(f.id); }
@@ -1078,6 +1289,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !v
 
 function closeViewer() {
   if (vw.hidden) return;
+  stopDictation(); stopVoice();
   clearTimeout(V.saveT);
   if (V.rec) DB.put('files', V.rec).catch(() => {});
   try { V.cur?.destroy?.(); } catch { /* ignore */ }
@@ -1119,6 +1331,225 @@ function pinchZoom(el, onScale) {
       if (Math.abs(r - 1) > 0.04) onScale(r);
     }
   });
+}
+
+/* ---------- notes: text + voice comments pinned to a spot the reader chooses ---------- */
+const VOICE_MAX = 600; /* seconds per voice comment */
+const vkey = id => 'vn:' + id;
+const r4 = v => Math.round(v * 10000) / 10000;
+let voiceNow = null;
+function stopVoice() {
+  if (!voiceNow) return;
+  const v = voiceNow; voiceNow = null;
+  try { v.a.pause(); } catch { /* ignore */ }
+  URL.revokeObjectURL(v.url);
+  if (v.btn) { v.btn.classList.remove('on'); v.btn.textContent = v.label; }
+}
+async function playVoice(n, btn) {
+  const same = voiceNow && voiceNow.id === n.id;
+  stopVoice(); if (same) return;
+  const row = await DB.get('blobs', vkey(n.id));
+  if (!row || !row.blob) { toast('ملف الصوت مش موجود'); return; }
+  try { V.cur?.pause?.(); } catch { /* ignore */ }
+  const url = URL.createObjectURL(row.blob), a = new Audio(url);
+  voiceNow = { a, url, id: n.id, btn, label: btn ? btn.textContent : '' };
+  if (btn) { btn.classList.add('on'); btn.textContent = '⏸ ' + fmtTime(n.vd); }
+  a.onended = () => { if (voiceNow && voiceNow.a === a) stopVoice(); };
+  a.play().catch(() => { if (voiceNow && voiceNow.a === a) stopVoice(); toast('تعذر تشغيل التسجيل'); });
+}
+
+/* microphone recorder: works with no internet, the audio never leaves the device */
+const recMime = () => ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+async function startRecorder(onTick, onLimit) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { const e = new Error('unsupported'); e.name = 'Unsupported'; throw e; }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const mime = recMime(), chunks = [];
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const t0 = Date.now(); let discard = false;
+  const ctl = { stop() { if (mr.state !== 'inactive') mr.stop(); }, abort() { discard = true; ctl.stop(); } };
+  const tick = setInterval(() => { const sec = (Date.now() - t0) / 1000; onTick?.(sec); if (sec >= VOICE_MAX) { clearInterval(tick); onLimit?.(); } }, 250);
+  ctl.done = new Promise(res => {
+    mr.onstop = () => {
+      clearInterval(tick); stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
+      res(discard || !blob.size ? null : { blob, dur: Math.max(1, Math.round((Date.now() - t0) / 1000)) });
+    };
+  });
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.start(1000);
+  return ctl;
+}
+
+const pinEl = (n, kit, extra = '') => h('button', {
+  type: 'button', class: ('npin ' + (n.vid ? 'v ' : '') + extra).trim(), dataset: { id: n.id },
+  style: n.x != null && !extra.includes('inl') ? `--x:${n.x};--y:${n.y}` : null,
+  'aria-label': 'ملحوظة', title: (n.text || 'تعليق صوتي').slice(0, 60),
+  onclick: ev => { ev.stopPropagation(); kit.open(n); }
+}, n.vid ? '🎙️' : '📝');
+
+/* pick a spot: next tap on the page/paragraph/image becomes the note's place */
+function makePlacer(stage, btn, hint, onToggle) {
+  const P = { on: false, cb: null };
+  P.set = on => {
+    P.on = on; if (!on) P.cb = null;
+    stage.classList.toggle('noting', on);
+    const b = btn(); if (b) { b.classList.toggle('on', on); b.textContent = on ? '✖ إلغاء الملحوظة' : '📝 ملحوظة'; }
+    onToggle?.(on);
+  };
+  P.toggle = cb => { if (P.on) { P.set(false); return; } P.set(true); P.cb = cb; toast(hint); };
+  P.take = anchor => { const cb = P.cb; P.set(false); cb?.(anchor); };
+  return P;
+}
+
+function makeKit(ctx, ad) {
+  const rec = ctx.rec; rec.notes = rec.notes || [];
+  const kit = { rec, ad, panel: h('div', { class: 'vpanel nl' }) };
+  kit.sorted = () => rec.notes.slice().sort(ad.order);
+  kit.newNote = anchor => ({ id: uid(), text: '', vid: 0, vd: 0, at: Date.now(), up: Date.now(), ...anchor });
+  kit.open = n => openNoteEditor(kit, n, false);
+  kit.begin = () => {
+    const sel = ad.selection?.();
+    if (sel) { openNoteEditor(kit, kit.newNote(sel), true); return; }
+    if (ad.at) { openNoteEditor(kit, kit.newNote(ad.at()), true); return; }
+    ad.togglePlace(anchor => openNoteEditor(kit, kit.newNote(anchor), true));
+  };
+  const copyAll = async () => {
+    const txt = kit.sorted().map(n => `${ad.label(n)}${n.q ? ' «' + n.q + '»' : ''}\n${n.text || '(تعليق صوتي)'}`).join('\n\n');
+    try { await navigator.clipboard.writeText(`ملحوظات «${rec.name}»\n\n${txt}`); toast('تم نسخ الملحوظات'); } catch { toast('المتصفح منع النسخ'); }
+  };
+  const row = n => {
+    const play = n.vid ? h('button', { type: 'button', class: 'tbtn nplay', 'aria-label': 'تشغيل التعليق الصوتي' }, '▶ ' + fmtTime(n.vd)) : null;
+    if (play) play.onclick = () => playVoice(n, play);
+    return h('div', { class: 'nrow' },
+      h('button', { type: 'button', class: 'lnk', onclick: () => { ad.jump?.(n); kit.afterJump?.(); } },
+        h('span', { class: 'nloc' }, ad.label(n)), n.q ? h('span', { class: 'nq' }, '«' + n.q + '»') : null, n.text ? h('span', { class: 'ntx' }, n.text) : null),
+      play, h('button', { type: 'button', class: 'tbtn', 'aria-label': 'تعديل الملحوظة', onclick: () => kit.open(n) }, '✎'));
+  };
+  kit.renderList = () => {
+    const list = kit.sorted();
+    kit.onCount?.(list.length);
+    kit.panel.replaceChildren(...(list.length
+      ? [h('div', { class: 'nhead' }, h('button', { type: 'button', class: 'tbtn', onclick: copyAll }, '📋 نسخ كل الملحوظات')), ...list.map(row)]
+      : [h('p', { class: 'muted' }, 'لسه مفيش ملحوظات. اضغط «📝 ملحوظة»، حدد المكان اللي عايزه، وبعدها اكتب أو اتكلم أو سجّل صوتك.')]));
+  };
+  kit.changed = () => { ad.redraw?.(); kit.renderList(); };
+  kit.destroy = () => { stopVoice(); ad.destroy?.(); };
+  return kit;
+}
+
+/* toolbar buttons + side panel for the viewers that have no side panel of their own */
+function mountKit(ctx, kit) {
+  const { side, tools } = ctx;
+  side.append(h('div', { class: 'vtabs', role: 'tablist' }, h('button', { type: 'button', role: 'tab', 'aria-selected': 'true' }, 'ملحوظاتي')), kit.panel);
+  const listBtn = tb('ملحوظاتي', () => { side.hidden = !side.hidden; });
+  kit.addBtn = tb('📝 ملحوظة', () => kit.begin());
+  kit.onCount = n => { listBtn.textContent = n ? `ملحوظاتي (${n})` : 'ملحوظاتي'; };
+  kit.afterJump = () => { if (window.innerWidth < 980) side.hidden = true; };
+  tools.append(kit.addBtn, listBtn);
+  kit.renderList();
+}
+
+function openNoteEditor(kit, note, isNew) {
+  const { rec, ad } = kit;
+  $('#toast').hidden = true;
+  try { V.cur?.pause?.(); } catch { /* ignore */ }
+  stopVoice(); stopDictation();
+  const draft = { blob: null, dur: note.vd || 0, existing: !!note.vid, removed: false };
+  const ta = h('textarea', { class: 'inp nta', rows: 4, placeholder: 'اكتب ملحوظتك هنا، أو اضغط 🎤 واتكلم', 'aria-label': 'نص الملحوظة' });
+  ta.value = note.text || '';
+  const vbox = h('div', { class: 'vbox' });
+  let ctl = null, url = null, tickEl = null;
+  const dropUrl = () => { if (url) { URL.revokeObjectURL(url); url = null; } };
+  const finishRec = async () => {
+    const c = ctl; if (!c) return;
+    c.stop(); const r = await c.done; ctl = null;
+    if (r) { draft.blob = r.blob; draft.dur = r.dur; draft.removed = false; }
+    drawVoice();
+  };
+  const abortRec = async () => { const c = ctl; if (!c) return; c.abort(); await c.done; ctl = null; drawVoice(); };
+  const startRec = async () => {
+    stopDictation();
+    try { ctl = await startRecorder(s => { if (tickEl) tickEl.textContent = '● ' + fmtTime(s); }, finishRec); }
+    catch (e) {
+      ctl = null;
+      toast(e?.name === 'NotAllowedError' ? 'اسمح للمتصفح باستخدام الميكروفون الأول' : e?.name === 'NotFoundError' ? 'مفيش ميكروفون في الجهاز' : 'التسجيل الصوتي مش متاح في المتصفح ده');
+      return;
+    }
+    drawVoice();
+  };
+  async function drawVoice() {
+    dropUrl();
+    if (ctl) {
+      tickEl = h('b', { class: 'rec-live' }, '● 0:00');
+      vbox.replaceChildren(h('div', { class: 'vrow' }, tickEl, h('span', { class: 'lbl' }, 'بسجّل… اتكلم براحتك')),
+        h('div', { class: 'vrow' }, h('button', { type: 'button', class: 'btn primary', onclick: finishRec }, '⏹ إنهاء التسجيل'), h('button', { type: 'button', class: 'btn', onclick: abortRec }, 'إلغاء')));
+      return;
+    }
+    let blob = draft.blob;
+    if (!blob && draft.existing && !draft.removed) { const row = await DB.get('blobs', vkey(note.id)); blob = row?.blob || null; }
+    if (ctl) return;
+    if (blob) {
+      url = URL.createObjectURL(blob);
+      vbox.replaceChildren(h('audio', { controls: true, src: url, preload: 'metadata' }),
+        h('div', { class: 'vrow' }, h('span', { class: 'lbl' }, 'مدة التسجيل ' + fmtTime(draft.dur)),
+          h('button', { type: 'button', class: 'btn', onclick: startRec }, '🔁 سجّل من جديد'),
+          h('button', { type: 'button', class: 'btn', onclick: () => { draft.blob = null; draft.removed = true; drawVoice(); } }, 'شيل التسجيل')));
+    } else {
+      vbox.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: startRec }, '🎙️ سجّل تعليق صوتي'),
+        h('span', { class: 'lbl' }, 'بيتحفظ على جهازك وبيشتغل بدون إنترنت'));
+    }
+  }
+  drawVoice();
+
+  const commitDraft = async () => {
+    if (ctl) await finishRec();
+    const text = ta.value.trim(), hasVoice = !!draft.blob || (draft.existing && !draft.removed);
+    if (!text && !hasVoice) { toast('اكتب ملحوظة أو سجّل صوت الأول'); ta.focus(); return false; }
+    try {
+      if (draft.blob) await DB.put('blobs', { id: vkey(note.id), blob: draft.blob });
+      else if (draft.removed && draft.existing) await DB.del('blobs', vkey(note.id));
+      note.text = text; note.vid = hasVoice ? 1 : 0; note.vd = hasVoice ? draft.dur : 0; note.up = Date.now();
+      if (!rec.notes.includes(note)) rec.notes.push(note);
+      await DB.put('files', rec);
+    } catch { toast('تعذر الحفظ. المساحة غير كافية؟'); return false; }
+    draft.existing = !!note.vid; draft.blob = null; draft.removed = false; isNew = false;
+    kit.changed(); flashSave();
+    return true;
+  };
+  let armed = false;
+  const actions = [
+    { label: 'حفظ', cls: 'primary', run: async () => { if (!(await commitDraft())) return false; toast('تم حفظ الملحوظة'); } },
+    { label: 'إلغاء' }
+  ];
+  if (!isNew && (ad.togglePlace || ad.at)) {
+    actions.push({ label: ad.at ? '⏱ خليها عند اللحظة الحالية' : '📍 انقل مكانها', run: async () => {
+      if (!(await commitDraft())) return false;
+      if (ad.at) { Object.assign(note, ad.at()); await DB.put('files', rec); kit.changed(); toast('اتنقلت'); return; }
+      setTimeout(() => ad.togglePlace(async anchor => { Object.assign(note, anchor); try { await DB.put('files', rec); } catch { /* ignore */ } kit.changed(); ad.jump?.(note); toast('اتنقلت للمكان الجديد'); }), 0);
+    } });
+  }
+  if (!isNew) {
+    actions.push({ label: 'حذف', cls: 'danger', run: async btn => {
+      if (!armed) { armed = true; btn.textContent = 'اضغط تاني للتأكيد'; return false; }
+      if (ctl) await abortRec();
+      rec.notes = rec.notes.filter(x => x !== note);
+      try { await DB.del('blobs', vkey(note.id)); await DB.put('files', rec); } catch { /* ignore */ }
+      kit.changed(); toast('تم حذف الملحوظة');
+    } });
+  }
+  const where = h('div', { class: 'lbl' }, '📍 ' + ad.label(note));
+  const d = modal({
+    title: isNew ? 'ملحوظة جديدة' : 'الملحوظة',
+    body: h('div', { class: 'nedit' }, where, note.q ? h('div', { class: 'nq big' }, '«' + note.q + '»') : null, ta,
+      h('div', { class: 'vrow' }, h('span', { class: 'lbl' }, 'لغة الإملاء'), langSelect()), vbox),
+    actions
+  });
+  d.addEventListener('close', () => {
+    stopDictation(); dropUrl();
+    if (ctl) { try { ctl.abort(); } catch { /* ignore */ } ctl = null; }
+    vbox.querySelector('audio')?.pause();
+  }, { once: true });
+  if (isNew) setTimeout(() => ta.focus(), 80);
 }
 
 /* ---------- PDF viewer ---------- */
@@ -1181,8 +1612,8 @@ async function pdfViewer(ctx) {
       if (rendered.get(n) !== mine) return;
       const tl = h('div', { class: 'textLayer' });
       tl.style.setProperty('--scale-factor', vp.scale);
-      const ans = h('div', { class: 'ans' });
-      p.replaceChildren(c, tl, ans); drawDots(n);
+      const ans = h('div', { class: 'ans' }), nts = h('div', { class: 'nts' });
+      p.replaceChildren(c, tl, ans, nts); drawDots(n); drawPins(n);
       const tc = await page.getTextContent();
       if (rendered.get(n) !== mine) return;
       pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] });
@@ -1354,7 +1785,8 @@ async function pdfViewer(ctx) {
   }
   let solve = false, down = null, clearArm = 0;
   const solveBtn = tb('✏️ حل', () => {
-    solve = !solve; stage.classList.toggle('solving', solve); updAns();
+    solve = !solve; if (solve && placer.on) placer.set(false);
+    stage.classList.toggle('solving', solve); updAns();
     if (solve) toast('وضع الحل: اضغط على أي مكان في الاختيار وهيتظلل بالظبط. اضغط عليه تاني يتشال، واختيار تاني في نفس السطر بيبدّل.');
   });
   const undoBtn = tb('↩︎ تراجع', () => {
@@ -1382,16 +1814,58 @@ async function pdfViewer(ctx) {
   const ansTab = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false' }, 'حلولي');
   ansTab.onclick = () => showTab('ans');
   wrap.addEventListener('pointerdown', e => {
-    if (!solve || e.button > 0 || !e.isPrimary || !e.target.closest('.pg')) { down = null; return; }
+    if (!(solve || placer.on) || e.button > 0 || !e.isPrimary || !e.target.closest('.pg') || e.target.closest('.npin')) { down = null; return; }
     down = { x: e.clientX, y: e.clientY, t: Date.now() };
   });
   wrap.addEventListener('pointercancel', () => { down = null; });
   wrap.addEventListener('pointerup', e => {
-    if (!solve || !down) return;
+    if (!(solve || placer.on) || !down) return;
     const d = down; down = null;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || Date.now() - d.t > 700) return;
-    const pg = e.target.closest('.pg'); if (pg) tapAt(+pg.dataset.n, e.clientX, e.clientY, pg);
+    const pg = e.target.closest('.pg'); if (!pg) return;
+    if (placer.on) {
+      const r = pg.getBoundingClientRect();
+      placer.take({ p: +pg.dataset.n, x: r4(clamp((e.clientX - r.left) / r.width, 0.01, 0.99)), y: r4(clamp((e.clientY - r.top) / r.height, 0.01, 0.99)) });
+    } else tapAt(+pg.dataset.n, e.clientX, e.clientY, pg);
   });
+
+  /* ---- ملحوظات: نص أو صوت مثبّت في المكان اللي اخترته في الصفحة ---- */
+  rec.notes = rec.notes || [];
+  let kit = null, selMemo = null;
+  const noteBtn = tb('📝 ملحوظة', () => kit.begin());
+  const placer = makePlacer(stage, () => noteBtn, 'اضغط على المكان اللي عايز تحط فيه الملحوظة في الصفحة. وممكن تحدد جملة الأول وبعدين تضغط «ملحوظة».', on => { if (on && solve) solveBtn.click(); });
+  function drawPins(n) {
+    const lay = pgs[n]?.querySelector('.nts'); if (!lay) return;
+    lay.replaceChildren(...rec.notes.filter(x => x.p === n).map(x => pinEl(x, kit)));
+  }
+  const flashPin = (n, tries = 12) => {
+    const el = pgs[n.p]?.querySelector(`.npin[data-id="${n.id}"]`);
+    if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2000); }
+    else if (tries) setTimeout(() => flashPin(n, tries - 1), 200);
+  };
+  const onSel = () => {
+    const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return;
+    const r = s.getRangeAt(0); let el = r.commonAncestorContainer; el = el.nodeType === 1 ? el : el.parentElement;
+    const pg = el?.closest?.('.pg'); if (!pg || !wrap.contains(pg)) return;
+    const rects = r.getClientRects(), q = s.toString().replace(/\s+/g, ' ').trim(); if (!rects.length || !q) return;
+    const pr = pg.getBoundingClientRect(), r0 = rects[0];
+    selMemo = { p: +pg.dataset.n, x: r4(clamp((r0.left + r0.width / 2 - pr.left) / pr.width, 0.02, 0.98)), y: r4(clamp((r0.top - pr.top) / pr.height, 0.02, 0.98)), q: q.slice(0, 300), t: Date.now() };
+  };
+  document.addEventListener('selectionchange', onSel);
+  kit = makeKit(ctx, {
+    label: n => 'صفحة ' + n.p, order: (a, b) => a.p - b.p || a.y - b.y || a.x - b.x,
+    redraw: () => rendered.forEach((_, k) => drawPins(k)),
+    togglePlace: placer.toggle,
+    selection: () => { const m = selMemo; selMemo = null; return m && Date.now() - m.t < 20000 ? { p: m.p, x: m.x, y: m.y, q: m.q } : null; },
+    jump: n => { const pg = pgs[n.p]; stage.scrollTop = Math.max(0, pg.offsetTop + n.y * pg.offsetHeight - stage.clientHeight * 0.35); setTimeout(() => flashPin(n), 300); },
+    destroy: () => document.removeEventListener('selectionchange', onSel)
+  });
+  const ntTab = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false' }, 'ملحوظاتي');
+  const ntPanel = kit.panel; ntPanel.hidden = true;
+  ntTab.onclick = () => showTab('nt');
+  kit.onCount = n => { ntTab.textContent = n ? `ملحوظاتي (${n})` : 'ملحوظاتي'; };
+  kit.afterJump = () => closeSideIfNarrow();
+
 
   /* bookmarks + outline */
   const markBtn = tb('علّم الصفحة', () => toggleMark());
@@ -1406,11 +1880,12 @@ async function pdfViewer(ctx) {
   const tabToc = h('button', { type: 'button', role: 'tab', 'aria-selected': 'true' }, 'الفهرس');
   const tabMk = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false' }, 'العلامات');
   const showTab = k => {
-    tabToc.setAttribute('aria-selected', String(k === 'toc')); tabMk.setAttribute('aria-selected', String(k === 'mk')); ansTab.setAttribute('aria-selected', String(k === 'ans'));
-    tocPanel.hidden = k !== 'toc'; markPanel.hidden = k !== 'mk'; ansPanel.hidden = k !== 'ans';
+    tabToc.setAttribute('aria-selected', String(k === 'toc')); tabMk.setAttribute('aria-selected', String(k === 'mk')); ansTab.setAttribute('aria-selected', String(k === 'ans')); ntTab.setAttribute('aria-selected', String(k === 'nt'));
+    tocPanel.hidden = k !== 'toc'; markPanel.hidden = k !== 'mk'; ansPanel.hidden = k !== 'ans'; ntPanel.hidden = k !== 'nt';
   };
   tabToc.onclick = () => showTab('toc'); tabMk.onclick = () => showTab('mk');
-  side.append(h('div', { class: 'vtabs', role: 'tablist' }, tabToc, tabMk, ansTab), tocPanel, markPanel, ansPanel);
+  side.append(h('div', { class: 'vtabs', role: 'tablist' }, tabToc, tabMk, ntTab, ansTab), tocPanel, markPanel, ntPanel, ansPanel);
+  kit.renderList();
   function drawMarks() {
     markPanel.replaceChildren(...(rec.marks.length ? rec.marks.map(n => h('div', { class: 'row' },
       h('button', { type: 'button', class: 'lnk', onclick: () => { gotoPage(n); closeSideIfNarrow(); } }, 'صفحة ' + n),
@@ -1453,7 +1928,7 @@ async function pdfViewer(ctx) {
   tools.append(
     tb('الفهرس', () => { side.hidden = !side.hidden; if (!side.hidden) { layoutSoon(); } }),
     tb('−', () => zoomBy(1 / 1.25), { 'aria-label': 'تصغير' }), zlabel, tb('+', () => zoomBy(1.25), { 'aria-label': 'تكبير' }),
-    tb('عرض الصفحة', () => setZoom('width', 1)), tb('صفحة كاملة', () => setZoom('page', 1)), markBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
+    tb('عرض الصفحة', () => setZoom('width', 1)), tb('صفحة كاملة', () => setZoom('page', 1)), markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
   const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
 
   pinchZoom(stage, r => zoomBy(r));
@@ -1483,7 +1958,7 @@ async function pdfViewer(ctx) {
 
   return {
     destroy() {
-      io.disconnect(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll);
+      io.disconnect(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); kit.destroy();
       rendered.forEach(st => { try { st.task?.cancel(); } catch { /* ignore */ } }); rendered.clear();
       try { doc.destroy(); } catch { /* ignore */ }
     }
@@ -1496,10 +1971,12 @@ async function imageViewer(ctx) {
   const url = URL.createObjectURL(blob);
   const img = h('img', { src: url, alt: rec.name, draggable: 'false' });
   await img.decode().catch(() => {});
-  let f = 1, rot = 0;
-  const box = h('div', { class: 'imgbox' }, img);
+  let f = 1, rot = 0, kit = null;
+  const pins = h('div', { class: 'imgpins' });
+  const box = h('div', { class: 'imgbox' }, img, pins);
   stage.classList.add('imgstage'); stage.append(box);
   const zl = h('span', { class: 'tval' }, '100%');
+  const tf = () => `translate(-50%,-50%) rotate(${rot}deg)`;
   function update() {
     const w = img.naturalWidth || 800, hh = img.naturalHeight || 600;
     const rw = rot % 180 ? hh : w, rh = rot % 180 ? w : hh;
@@ -1507,7 +1984,8 @@ async function imageViewer(ctx) {
     const s = base * f;
     box.style.width = Math.floor(rw * s) + 'px'; box.style.height = Math.floor(rh * s) + 'px';
     img.style.width = Math.floor(w * s) + 'px'; img.style.height = Math.floor(hh * s) + 'px';
-    img.style.transform = `translate(-50%,-50%) rotate(${rot}deg)`;
+    img.style.transform = tf();
+    pins.style.width = img.style.width; pins.style.height = img.style.height; pins.style.transform = tf(); pins.style.setProperty('--rot', rot);
     zl.textContent = Math.round(f * 100) + '%';
   }
   const zoom = r => { f = clamp(f * r, 0.3, 8); update(); };
@@ -1517,9 +1995,28 @@ async function imageViewer(ctx) {
   const onWheel = e => { if (e.ctrlKey) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.01)); } };
   stage.addEventListener('wheel', onWheel, { passive: false });
   const ro = new ResizeObserver(update); ro.observe(stage);
-  update();
+
+  /* notes: the spot is stored relative to the picture itself, so it survives zoom and rotation */
+  const placer = makePlacer(stage, () => kit.addBtn, 'اضغط على المكان اللي عايز تحط فيه الملحوظة في الصورة.');
+  const drawPins = () => pins.replaceChildren(...rec.notes.filter(n => n.x != null).map(n => pinEl(n, kit)));
+  const local = (cx, cy) => {
+    const r = box.getBoundingClientRect(), a = -rot * Math.PI / 180;
+    const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+    return { x: (dx * Math.cos(a) - dy * Math.sin(a)) / parseFloat(img.style.width) + 0.5, y: (dx * Math.sin(a) + dy * Math.cos(a)) / parseFloat(img.style.height) + 0.5 };
+  };
+  box.addEventListener('click', e => {
+    if (!placer.on || e.target.closest('.npin')) return;
+    const p = local(e.clientX, e.clientY);
+    if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) { toast('اضغط جوه الصورة نفسها'); return; }
+    placer.take({ x: r4(p.x), y: r4(p.y) });
+  });
+  kit = makeKit(ctx, {
+    label: () => 'على الصورة', order: (a, b) => a.y - b.y || a.x - b.x, redraw: drawPins, togglePlace: placer.toggle,
+    jump: n => { const el = pins.querySelector(`[data-id="${n.id}"]`); if (!el) return; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2000); }
+  });
+  mountKit(ctx, kit); update(); drawPins();
   ctx.save(1, 1);
-  return { destroy() { ro.disconnect(); stage.removeEventListener('wheel', onWheel); URL.revokeObjectURL(url); } };
+  return { destroy() { kit.destroy(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); URL.revokeObjectURL(url); } };
 }
 
 /* ---------- audio and video ---------- */
@@ -1538,7 +2035,15 @@ async function mediaViewer(ctx) {
   const sp = h('select', { class: 'tsel', 'aria-label': 'السرعة', onchange: e => { m.playbackRate = +e.target.value; } },
     [0.75, 1, 1.25, 1.5, 2].map(v => h('option', { value: v, selected: v === 1 }, v + '×')));
   tools.append(tb('−10 ث', () => { m.currentTime = Math.max(0, m.currentTime - 10); }), tb('+10 ث', () => { m.currentTime += 10; }), sp);
-  return { destroy() { m.pause(); m.removeAttribute('src'); m.load(); URL.revokeObjectURL(url); } };
+  /* notes sit on a moment in the recording */
+  const kit = makeKit(ctx, {
+    label: n => 'عند ' + fmtTime(n.ts), order: (a, b) => a.ts - b.ts,
+    at: () => ({ ts: Math.floor(m.currentTime || 0) }),
+    jump: n => { m.currentTime = n.ts; m.play?.().catch(() => {}); }
+  });
+  mountKit(ctx, kit);
+  kit.addBtn.textContent = '📝 ملحوظة هنا';
+  return { pause() { m.pause(); }, destroy() { kit.destroy(); m.pause(); m.removeAttribute('src'); m.load(); URL.revokeObjectURL(url); } };
 }
 
 /* ---------- text and Word ---------- */
@@ -1559,16 +2064,50 @@ function docScroll(ctx) {
   st.addEventListener('scroll', onScroll, { passive: true });
   return () => st.removeEventListener('scroll', onScroll);
 }
+/* notes on a paragraph: tap a paragraph, or select a sentence first and then press «ملحوظة» */
+function docNotes(ctx, art, blocks) {
+  const { rec, stage } = ctx;
+  const BS = 'p,li,h1,h2,h3,h4,h5,h6,td,th';
+  const blockOf = node => ((node && node.nodeType === 1) ? node : node?.parentElement)?.closest?.(BS);
+  const snippet = b => (b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  let kit = null, selMemo = null;
+  const placer = makePlacer(stage, () => kit.addBtn, 'اضغط على الفقرة اللي عايز تعلّق عليها.');
+  const onSel = () => {
+    const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return;
+    const blk = blockOf(s.getRangeAt(0).startContainer); if (!blk || !art.contains(blk)) return;
+    const q = s.toString().replace(/\s+/g, ' ').trim(); if (!q) return;
+    selMemo = { b: blocks.indexOf(blk), q: q.slice(0, 300), t: Date.now() };
+  };
+  document.addEventListener('selectionchange', onSel);
+  const draw = () => {
+    blocks.forEach(b => { b.classList.remove('hasnote'); b.querySelectorAll(':scope > .npin').forEach(x => x.remove()); });
+    rec.notes.forEach(n => { const b = blocks[n.b]; if (!b) return; b.classList.add('hasnote'); b.append(pinEl(n, kit, 'inl')); });
+  };
+  art.addEventListener('click', e => {
+    if (!placer.on || e.target.closest('.npin')) return;
+    const blk = blockOf(e.target), i = blocks.indexOf(blk); if (i < 0) return;
+    e.preventDefault(); placer.take({ b: i, q: snippet(blk) });
+  });
+  kit = makeKit(ctx, {
+    label: n => 'فقرة ' + (n.b + 1), order: (a, b) => a.b - b.b, redraw: draw, togglePlace: placer.toggle,
+    selection: () => { const m = selMemo; selMemo = null; return m && m.b >= 0 && Date.now() - m.t < 20000 ? { b: m.b, q: m.q } : null; },
+    jump: n => { const b = blocks[n.b]; if (!b) return; b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 1800); },
+    destroy: () => document.removeEventListener('selectionchange', onSel)
+  });
+  mountKit(ctx, kit); draw();
+  return kit;
+}
 async function textViewer(ctx) {
   const txt = await ctx.blob.text();
   docControls(ctx);
   const art = h('article', { class: 'doc plain' }, txt.split(/\r?\n/).map(l => h('p', { dir: 'auto' }, l)));
   ctx.stage.append(art);
+  const kit = docNotes(ctx, art, [...art.children]);
   const off = docScroll(ctx);
-  return { destroy: off };
+  return { destroy() { off(); kit.destroy(); } };
 }
 async function docxViewer(ctx) {
-  if (typeof mammoth === 'undefined') throw new Error('مكتبة قراءة Word ما اتحمّلتش. اتأكد إن الإنترنت شغال وجرّب تاني.');
+  if (typeof mammoth === 'undefined') throw new Error('مكتبة قراءة Word ما اتحمّلتش. اقفل التطبيق وافتحه تاني.');
   const res = await mammoth.convertToHtml({ arrayBuffer: await ctx.blob.arrayBuffer() });
   docControls(ctx);
   const art = h('article', { class: 'doc' });
@@ -1579,8 +2118,9 @@ async function docxViewer(ctx) {
     a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener');
   });
   ctx.stage.append(art);
+  const kit = docNotes(ctx, art, [...art.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,td,th')]);
   const off = docScroll(ctx);
-  return { destroy: off };
+  return { destroy() { off(); kit.destroy(); } };
 }
 
 const VIEWERS = { pdf: pdfViewer, image: imageViewer, audio: mediaViewer, video: mediaViewer, text: textViewer, docx: docxViewer };
@@ -1598,6 +2138,8 @@ async function showStorage() {
 $('#addBtn').addEventListener('click', () => pickFiles());
 $('#fileInput').addEventListener('change', e => { const l = [...e.target.files]; if (l.length) addFiles(l); });
 $('#vClose').addEventListener('click', closeViewer);
+$('#dlg').addEventListener('close', stopDictation);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopDictation(); });
 function flashSave() {
   const b = $('#vSave'); if (!b) return;
   b.classList.add('ok'); b.textContent = '✓'; clearTimeout(b._t);
@@ -1605,7 +2147,7 @@ function flashSave() {
 }
 $('#vSave').addEventListener('click', async () => {
   clearTimeout(V.saveT);
-  try { if (V.rec) await DB.put('files', V.rec); flashSave(); toast('تم حفظ تقدمك وإجاباتك'); }
+  try { if (V.rec) await DB.put('files', V.rec); flashSave(); toast('تم حفظ تقدمك وإجاباتك وملحوظاتك'); }
   catch { toast('تعذر الحفظ. المساحة غير كافية؟'); }
 });
 $('#q').addEventListener('input', debounce(e => { S.q = e.target.value; renderGrid(); }, 120));
@@ -1633,14 +2175,19 @@ async function backupAll() {
   try {
     toast('بجهّز النسخة الاحتياطية…');
     const files = await DB.all('files'), metaRows = await DB.all('meta');
-    const recs = [], rows = [], parts = [];
+    const recs = [], rows = [], parts = [], vrows = [];
     for (const f of files) {
       const row = await DB.get('blobs', f.id); if (!row) continue;
       const { thumb, ...rest } = f;
       recs.push(rest); rows.push({ id: f.id, size: row.blob.size, type: row.blob.type || '' }); parts.push(row.blob);
     }
+    for (const f of recs) for (const n of (f.notes || [])) {
+      if (!n.vid) continue;
+      const vr = await DB.get('blobs', vkey(n.id)); if (!vr || !vr.blob) continue;
+      vrows.push({ id: n.id, size: vr.blob.size, type: vr.blob.type || '' }); parts.push(vr.blob);
+    }
     if (!recs.length) { toast('المكتبة فاضية، مفيش حاجة تتحفظ'); return; }
-    const head = new TextEncoder().encode(JSON.stringify({ v: 1, at: Date.now(), files: recs, rows, meta: metaRows }));
+    const head = new TextEncoder().encode(JSON.stringify({ v: 1, at: Date.now(), files: recs, rows, vrows, meta: metaRows }));
     const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length, true);
     const blob = new Blob([BK_MAGIC, len, head, ...parts], { type: 'application/octet-stream' });
     const name = `kotobi-backup-${new Date().toISOString().slice(0, 10)}.kotobi`;
@@ -1664,17 +2211,26 @@ async function restoreAll(file) {
     if (new TextDecoder().decode(first.slice(0, 8)) !== BK_MAGIC) { toast('الملف ده مش نسخة احتياطية من كتبي'); return; }
     const hl = new DataView(first).getUint32(8, true);
     const head = JSON.parse(await file.slice(12, 12 + hl).text());
-    let off = 12 + hl, added = 0;
+    let off = 12 + hl, added = 0, mergedNotes = 0;
     const have = new Set(S.files.map(f => f.id));
     toast('جاري استرجاع النسخة…');
     for (const row of head.rows) {
       const blob = file.slice(off, off + row.size, row.type); off += row.size;
-      if (have.has(row.id)) continue;
       const rec = head.files.find(f => f.id === row.id); if (!rec) continue;
+      if (have.has(row.id)) { /* already here: only bring back notes that are missing */
+        const mine = S.files.find(f => f.id === row.id), ids = new Set((mine.notes || []).map(n => n.id));
+        const extra = (rec.notes || []).filter(n => !ids.has(n.id));
+        if (extra.length) { mine.notes = (mine.notes || []).concat(extra); await DB.put('files', mine); mergedNotes += extra.length; }
+        continue;
+      }
       await DB.put('blobs', { id: rec.id, blob });
       await makeThumb(rec, blob);
       await DB.put('files', rec); S.files.push(rec); added++;
       if (added % 3 === 0) renderAll();
+    }
+    for (const vr of head.vrows || []) {
+      const blob = file.slice(off, off + vr.size, vr.type); off += vr.size;
+      if (!(await DB.get('blobs', vkey(vr.id)))) await DB.put('blobs', { id: vkey(vr.id), blob });
     }
     for (const m of head.meta || []) {
       if (m.k === 'subjects') {
@@ -1688,7 +2244,7 @@ async function restoreAll(file) {
       }
     }
     renderAll(); showStorage();
-    toast(added ? `تم استرجاع ${added} ملف مع العلامات والإجابات` : 'كل الملفات دي موجودة عندك بالفعل', true);
+    toast(added ? `تم استرجاع ${added} ملف مع العلامات والإجابات والملحوظات` : mergedNotes ? `تم استرجاع ${mergedNotes} ملحوظة ناقصة` : 'كل الملفات دي موجودة عندك بالفعل', true);
   } catch (e) { toast('تعذر استرجاع النسخة: ' + (e?.message || 'الملف تالف')); }
 }
 function showBackupHint() {
@@ -1700,6 +2256,10 @@ function showBackupHint() {
 $('#bkSave').addEventListener('click', backupAll);
 $('#bkLoad').addEventListener('click', () => { const i = $('#bkInput'); i.value = ''; i.click(); });
 $('#bkInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreAll(f); });
+
+/* a mic button appears inside every text field, including ones created later */
+new MutationObserver(ms => { for (const m of ms) for (const nd of m.addedNodes) if (nd.nodeType === 1) micify(nd); }).observe(document.body, { childList: true, subtree: true });
+micify(document.body); initDictUI();
 
 const ready = (async function init() {
   const ok = await DB.open();
@@ -1747,9 +2307,17 @@ $('#installBtn').addEventListener('click', async () => {
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $('#installBtn').hidden = true;
 });
-const showNet = () => { $('#net').textContent = navigator.onLine ? '' : 'أنت تعمل بدون إنترنت، وكل شيء يعمل عادي.'; };
+const showNet = () => { $('#net').textContent = navigator.onLine ? '' : 'أنت بدون إنترنت. القراءة والملحوظات والتسجيل الصوتي شغّالين عادي.'; };
 window.addEventListener('online', showNet); window.addEventListener('offline', showNet); showNet();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* a newer copy of the app finished downloading in the background: offer to switch */
+  if (hadController) navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const b = $('#banner'); b.dataset.k = 'upd'; b.hidden = false;
+    b.replaceChildren('نسخة أحدث من التطبيق اتحمّلت. ', h('button', { class: 'btn', type: 'button', onclick: async () => { try { if (V.rec) await DB.put('files', V.rec); } catch { /* ignore */ } location.reload(); } }, 'حدّث دلوقتي'));
+  });
+}
 })();
 
 </script>
