@@ -123,6 +123,9 @@ main{flex:1;width:100%;max-width:1240px;margin:0 auto;padding:16px}
 .tile{padding:12px 18px;border-radius:12px;border:1px solid var(--line);border-inline-start:6px solid var(--c);background:var(--surface);font-weight:600}
 .tile:hover{background:color-mix(in srgb,var(--c) var(--tint),var(--surface))}
 
+.vsave{flex:none;width:46px;height:44px;padding:0;font-size:1.25rem;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vsave.ok{background:var(--ok);border-color:var(--ok);color:var(--ok-ink)}
+.shade{position:absolute;left:calc(var(--x)*100%);top:calc(var(--y)*100%);width:calc(var(--w)*100%);height:calc(var(--h)*100%);background:rgba(22,70,217,.16);border:1.5px solid rgba(22,70,217,.6);border-radius:5px;box-sizing:border-box}
 .bk{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;margin-bottom:6px}
 .foot .btn{height:40px;font-size:.9rem}
 .foot{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;padding:14px 16px 22px;color:var(--muted);font-size:.8rem}
@@ -432,6 +435,7 @@ dialog[open]{animation:dlgIn .22s ease}
 
 <div id="viewer" class="viewer" hidden data-read="normal">
   <div class="vbar">
+    <button id="vSave" class="btn vsave" type="button" aria-label="حفظ" title="حفظ">💾</button>
     <button id="vClose" class="btn" type="button">رجوع</button>
     <div id="vTitle" class="vtitle"></div>
     <div id="vTools" class="vtools"></div>
@@ -1229,8 +1233,8 @@ async function pdfViewer(ctx) {
 
   /* ---- حل الواجب: نقطة على الاختيار ---- */
   const LET = { 'أ': 'أ', 'ا': 'أ', 'إ': 'أ', 'ب': 'ب', 'ج': 'ج', 'د': 'د', a: 'A', b: 'B', c: 'C', d: 'D' };
-  const CH_ONLY = /^[\(\[\{]?\s*([أاإبجدabcd])\s*[\)\]\}\.\-–:]?$/i;
-  const CH_HEAD = /^[\(\[\{]?\s*([أاإبجدabcd])\s*[\)\]\}\.\-–:](?=\S)/i;
+  const CH_ONLY = /^[\(\[\{\)\]\}]?\s*([أاإبجدabcd])\s*[\)\]\}\(\[\{\.\-–:]?$/i;
+  const CH_HEAD = /^[\(\[\{\)\]\}]?\s*([أاإبجدabcd])\s*[\)\]\}\(\.\-–:](?=\S)/i;
   const clean = s => s.replace(/[\u064B-\u065F\u200E\u200F\u202A-\u202E]/g, '').trim();
   const r4 = v => Math.round(v * 10000) / 10000;
   const textCache = new Map();
@@ -1239,7 +1243,7 @@ async function pdfViewer(ctx) {
       const page = await doc.getPage(n), v = page.getViewport({ scale: 1 });
       if (v.rotation % 180) return null;
       let tc = textCache.get(n); if (!tc) { tc = await page.getTextContent(); textCache.set(n, tc); }
-      const px = x * v.width, py = y * v.height;
+      const W = v.width, H = v.height, px = x * W, py = y * H;
       const marks = [], texts = [];
       for (const it of tc.items) {
         if (!it.str || !it.transform) continue;
@@ -1255,39 +1259,63 @@ async function pdfViewer(ctx) {
           const frac = m[0].length / Math.max(1, s.length), rtl = it.dir === 'rtl' || /[\u0600-\u06FF]/.test(s);
           if (rtl) x0 = x1 - w * frac; else x1 = x0 + w * frac;
         }
-        const box = { x0, x1, top, bot, hh, cx: (x0 + x1) / 2, cy: (top + bot) / 2 };
+        const box = { x0, x1, fx0: t[4], fx1: t[4] + w, top, bot, hh, cx: (x0 + x1) / 2, cy: (top + bot) / 2 };
         if (letter) marks.push({ ...box, letter: LET[letter.toLowerCase()] || LET[letter] });
         else texts.push(box);
       }
+      /* the area of one choice: its letter plus the text up to the next letter on the same line */
+      const segment = m => {
+        const row = marks.filter(k => Math.abs(k.cy - m.cy) <= m.hh * 0.7).sort((a, b) => a.cx - b.cx);
+        const i = row.indexOf(m), rtl = /[أبجد]/.test(m.letter);
+        let lo, hi;
+        if (rtl) { const nx = row[i - 1]; lo = nx ? nx.fx1 - 1 : 0; hi = m.fx1 + 1; }
+        else { const nx = row[i + 1]; lo = m.fx0 - 1; hi = nx ? nx.fx0 + 1 : W; }
+        let x0 = m.fx0, x1 = m.fx1, t0 = m.top, t1 = m.bot;
+        for (const t of texts) {
+          if (Math.abs(t.cy - m.cy) > m.hh * 0.9 || t.cx < lo || t.cx > hi) continue;
+          x0 = Math.min(x0, t.fx0); x1 = Math.max(x1, t.fx1); t0 = Math.min(t0, t.top); t1 = Math.max(t1, t.bot);
+        }
+        const px_ = 3, py_ = m.hh * 0.2;
+        return { x0: Math.max(0, x0 - px_), x1: Math.min(W, x1 + px_), y0: Math.max(0, t0 - py_), y1: Math.min(H, t1 + py_) };
+      };
       const gap = (b, qx, qy) => Math.hypot(Math.max(b.x0 - qx, 0, qx - b.x1), Math.max(b.top - qy, 0, qy - b.bot));
       let best = null, bd = 1e9;
       for (const b of marks) { const d = gap(b, px, py); if (d < bd && d <= Math.max(16, b.hh * 1.4)) { bd = d; best = b; } }
-      if (!best) { /* tapped the choice text: use the letter on the same line */
-        const under = texts.find(b => gap(b, px, py) <= 2);
-        if (under) {
-          bd = 1e9;
-          for (const b of marks) {
-            if (Math.abs(b.cy - under.cy) > Math.max(under.hh, b.hh) * 0.9) continue;
-            const d = Math.max(under.x0 - b.x1, b.x0 - under.x1, 0);
-            if (d < bd && d <= Math.max(40, b.hh * 3.5)) { bd = d; best = b; }
+      let seg = best ? segment(best) : null;
+      if (!best) { /* tapped inside a choice: pick the choice whose area holds the finger */
+        let area = 1e12;
+        for (const b of marks) {
+          const sg = segment(b);
+          if (px >= sg.x0 && px <= sg.x1 && py >= sg.y0 - 2 && py <= sg.y1 + 2) {
+            const a = (sg.x1 - sg.x0) * (sg.y1 - sg.y0);
+            if (a < area) { area = a; best = b; seg = sg; }
           }
         }
       }
       if (!best) return null;
-      return { x: best.cx / v.width, y: best.cy / v.height, s: clamp(best.hh * 1.2 / v.width, 0.016, 0.05), l: best.letter };
+      return {
+        x: best.cx / W, y: best.cy / H, s: clamp(best.hh * 1.2 / W, 0.016, 0.05), l: best.letter, hn: best.hh / H,
+        box: [seg.x0 / W, seg.y0 / H, seg.x1 / W, seg.y1 / H]
+      };
     } catch { return null; }
   }
-  const saveDots = debounce(() => DB.put('files', rec).catch(() => {}), 400);
+  const saveDots = debounce(() => DB.put('files', rec).then(flashSave).catch(() => {}), 400);
+  let shadeOn = ls.get('mz-shade', true);
   const hist = [];
   function drawDots(n) {
     const lay = pgs[n]?.querySelector('.ans'); if (!lay) return;
-    lay.replaceChildren(...(rec.dots[n] || []).map(d => h('i', { class: 'dot', style: `--x:${d[0]};--y:${d[1]};--s:${d[2]}` })));
+    lay.replaceChildren(...(rec.dots[n] || []).flatMap(d => {
+      const out = [];
+      if (d[4] && shadeOn) out.push(h('i', { class: 'shade', style: `--x:${d[4][0]};--y:${d[4][1]};--w:${d[4][2] - d[4][0]};--h:${d[4][3] - d[4][1]}` }));
+      out.push(h('i', { class: 'dot', style: `--x:${d[0]};--y:${d[1]};--s:${d[2]}` }));
+      return out;
+    }));
   }
   function updAns() {
     const total = Object.values(rec.dots).reduce((t, l) => t + l.length, 0);
     solveBtn.textContent = solve ? '✏️ إنهاء الحل' : '✏️ حل';
     solveBtn.classList.toggle('on', solve);
-    undoBtn.hidden = clearBtn.hidden = !solve;
+    undoBtn.hidden = clearBtn.hidden = shadeBtn.hidden = !solve;
     ansTab.textContent = total ? `حلولي (${total})` : 'حلولي';
     drawAns();
   }
@@ -1308,27 +1336,39 @@ async function pdfViewer(ctx) {
   }
   async function tapAt(n, cx, cy, pg) {
     const r = pg.getBoundingClientRect();
-    let x = (cx - r.left) / r.width, y = (cy - r.top) / r.height, s = 0.026, l = null;
+    let x = (cx - r.left) / r.width, y = (cy - r.top) / r.height, s = 0.026, l = null, box = null, hn = 0;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
     const tapX = x, tapY = y;
     const sn = await snapChoice(n, x, y);
-    if (sn) { x = sn.x; y = sn.y; s = sn.s; l = sn.l; }
+    if (sn) { x = sn.x; y = sn.y; s = sn.s; l = sn.l; box = sn.box; hn = sn.hn; }
     const list = rec.dots[n] || [];
-    const hit = list.find(d => Math.hypot((d[0] - x) * r.width, (d[1] - y) * r.height) < Math.max(d[2], s) * r.width * 0.6
+    const inBox = d => d[4] && tapX >= d[4][0] && tapX <= d[4][2] && tapY >= d[4][1] && tapY <= d[4][3];
+    const hit = list.find(d => inBox(d)
+      || Math.hypot((d[0] - x) * r.width, (d[1] - y) * r.height) < Math.max(d[2], s) * r.width * 0.6
       || Math.hypot((d[0] - tapX) * r.width, (d[1] - tapY) * r.height) <= Math.max(d[2] * r.width / 2, 14));
     if (hit) { hist.push(['del', n, hit]); change(n, 'del', hit); navigator.vibrate?.(8); return; }
-    const d = [r4(x), r4(y), r4(s), l];
-    hist.push(['add', n, d]); change(n, 'add', d); navigator.vibrate?.(12);
+    const gid = Date.now() + Math.random();
+    if (sn) list.filter(d => d[3] && Math.abs(d[1] - y) < hn * 0.6).forEach(d => { hist.push(['del', n, d, gid]); change(n, 'del', d); }); /* one answer per line */
+    const d = [r4(x), r4(y), r4(s), l, box ? box.map(r4) : null];
+    hist.push(['add', n, d, gid]); change(n, 'add', d); navigator.vibrate?.(12);
   }
   let solve = false, down = null, clearArm = 0;
   const solveBtn = tb('✏️ حل', () => {
     solve = !solve; stage.classList.toggle('solving', solve); updAns();
-    if (solve) toast('وضع الحل: اضغط على الاختيار (أ / ب / ج / د) وهتتحط نقطة عليه. اضغط على النقطة تاني تشيلها.');
+    if (solve) toast('وضع الحل: اضغط على أي مكان في الاختيار وهيتظلل بالظبط. اضغط عليه تاني يتشال، واختيار تاني في نفس السطر بيبدّل.');
   });
   const undoBtn = tb('↩︎ تراجع', () => {
     const last = hist.pop(); if (!last) { toast('مفيش حاجة تتراجع عنها'); return; }
-    const [op, n, d] = last; change(n, op === 'add' ? 'del' : 'add', d); gotoPage(n);
+    const apply = ([op, n, d]) => change(n, op === 'add' ? 'del' : 'add', d);
+    apply(last);
+    while (last[3] && hist.length && hist[hist.length - 1][3] === last[3]) apply(hist.pop());
+    gotoPage(last[1]);
   });
+  const shadeBtn = tb('', () => {
+    shadeOn = !shadeOn; ls.set('mz-shade', shadeOn); shadeBtn.textContent = shadeOn ? 'التظليل: شغال' : 'التظليل: موقوف';
+    rendered.forEach((_, k) => drawDots(k));
+  });
+  shadeBtn.textContent = shadeOn ? 'التظليل: شغال' : 'التظليل: موقوف';
   const clearBtn = tb('مسح الصفحة', () => {
     const n = curPage();
     if (!(rec.dots[n] || []).length) { toast('مفيش نقط في الصفحة دي'); return; }
@@ -1337,7 +1377,7 @@ async function pdfViewer(ctx) {
     for (const d of (rec.dots[n] || []).slice()) hist.push(['del', n, d]);
     delete rec.dots[n]; drawDots(n); updAns(); saveDots();
   });
-  undoBtn.hidden = clearBtn.hidden = true;
+  undoBtn.hidden = clearBtn.hidden = shadeBtn.hidden = true;
   const ansPanel = h('div', { class: 'vpanel mk' }); ansPanel.hidden = true;
   const ansTab = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false' }, 'حلولي');
   ansTab.onclick = () => showTab('ans');
@@ -1413,7 +1453,7 @@ async function pdfViewer(ctx) {
   tools.append(
     tb('الفهرس', () => { side.hidden = !side.hidden; if (!side.hidden) { layoutSoon(); } }),
     tb('−', () => zoomBy(1 / 1.25), { 'aria-label': 'تصغير' }), zlabel, tb('+', () => zoomBy(1.25), { 'aria-label': 'تكبير' }),
-    tb('عرض الصفحة', () => setZoom('width', 1)), tb('صفحة كاملة', () => setZoom('page', 1)), markBtn, solveBtn, undoBtn, clearBtn);
+    tb('عرض الصفحة', () => setZoom('width', 1)), tb('صفحة كاملة', () => setZoom('page', 1)), markBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
   const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
 
   pinchZoom(stage, r => zoomBy(r));
@@ -1558,6 +1598,16 @@ async function showStorage() {
 $('#addBtn').addEventListener('click', () => pickFiles());
 $('#fileInput').addEventListener('change', e => { const l = [...e.target.files]; if (l.length) addFiles(l); });
 $('#vClose').addEventListener('click', closeViewer);
+function flashSave() {
+  const b = $('#vSave'); if (!b) return;
+  b.classList.add('ok'); b.textContent = '✓'; clearTimeout(b._t);
+  b._t = setTimeout(() => { b.classList.remove('ok'); b.textContent = '💾'; }, 1500);
+}
+$('#vSave').addEventListener('click', async () => {
+  clearTimeout(V.saveT);
+  try { if (V.rec) await DB.put('files', V.rec); flashSave(); toast('تم حفظ تقدمك وإجاباتك'); }
+  catch { toast('تعذر الحفظ. المساحة غير كافية؟'); }
+});
 $('#q').addEventListener('input', debounce(e => { S.q = e.target.value; renderGrid(); }, 120));
 $('#sort').value = S.sort;
 $('#sort').addEventListener('change', e => { S.sort = e.target.value; ls.set('mz-sort', S.sort); renderGrid(true); });
