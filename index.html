@@ -123,6 +123,8 @@ main{flex:1;width:100%;max-width:1240px;margin:0 auto;padding:16px}
 .tile{padding:12px 18px;border-radius:12px;border:1px solid var(--line);border-inline-start:6px solid var(--c);background:var(--surface);font-weight:600}
 .tile:hover{background:color-mix(in srgb,var(--c) var(--tint),var(--surface))}
 
+.bk{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;margin-bottom:6px}
+.foot .btn{height:40px;font-size:.9rem}
 .foot{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;padding:14px 16px 22px;color:var(--muted);font-size:.8rem}
 
 /* dialog */
@@ -418,12 +420,14 @@ dialog[open]{animation:dlgIn .22s ease}
   </main>
 
   <footer class="foot">
+    <span class="bk"><button id="bkSave" class="btn" type="button">💾 حفظ نسخة احتياطية</button><button id="bkLoad" class="btn" type="button">📂 استرجاع نسخة</button></span>
     <span id="store"></span>
     <span id="net"></span>
     <span>الملفات محفوظة في متصفحك على هذا الجهاز فقط ولا تُرفع لأي مكان.</span>
   </footer>
 </div>
 
+<input type="file" id="bkInput" accept=".kotobi,application/octet-stream" hidden>
 <input type="file" id="fileInput" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,image/*,audio/*,video/*">
 
 <div id="viewer" class="viewer" hidden data-read="normal">
@@ -1572,6 +1576,81 @@ window.addEventListener('drop', e => {
   addFiles([...e.dataTransfer.files]);
 });
 
+
+/* ---------- backup: one file with everything (books, marks, answers, homework) ---------- */
+const BK_MAGIC = 'KOTOBI1\n';
+async function backupAll() {
+  try {
+    toast('بجهّز النسخة الاحتياطية…');
+    const files = await DB.all('files'), metaRows = await DB.all('meta');
+    const recs = [], rows = [], parts = [];
+    for (const f of files) {
+      const row = await DB.get('blobs', f.id); if (!row) continue;
+      const { thumb, ...rest } = f;
+      recs.push(rest); rows.push({ id: f.id, size: row.blob.size, type: row.blob.type || '' }); parts.push(row.blob);
+    }
+    if (!recs.length) { toast('المكتبة فاضية، مفيش حاجة تتحفظ'); return; }
+    const head = new TextEncoder().encode(JSON.stringify({ v: 1, at: Date.now(), files: recs, rows, meta: metaRows }));
+    const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length, true);
+    const blob = new Blob([BK_MAGIC, len, head, ...parts], { type: 'application/octet-stream' });
+    const name = `kotobi-backup-${new Date().toISOString().slice(0, 10)}.kotobi`;
+    const file = new File([blob], name, { type: 'application/octet-stream' });
+    let shared = false;
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'نسخة كتبي' }); shared = true; }
+      catch (e) { if (e?.name === 'AbortError') return; }
+    }
+    if (!shared) {
+      const a = h('a', { href: URL.createObjectURL(blob), download: name });
+      document.body.append(a); a.click(); a.remove();
+    }
+    ls.set('mz-backup', Date.now()); showBackupHint();
+    toast('تم حفظ النسخة الاحتياطية. احتفظ بيها في Google Drive أو على جهاز تاني.', true);
+  } catch (e) { toast('تعذر عمل النسخة الاحتياطية: ' + (e?.message || 'خطأ')); }
+}
+async function restoreAll(file) {
+  try {
+    const first = await file.slice(0, 12).arrayBuffer();
+    if (new TextDecoder().decode(first.slice(0, 8)) !== BK_MAGIC) { toast('الملف ده مش نسخة احتياطية من كتبي'); return; }
+    const hl = new DataView(first).getUint32(8, true);
+    const head = JSON.parse(await file.slice(12, 12 + hl).text());
+    let off = 12 + hl, added = 0;
+    const have = new Set(S.files.map(f => f.id));
+    toast('جاري استرجاع النسخة…');
+    for (const row of head.rows) {
+      const blob = file.slice(off, off + row.size, row.type); off += row.size;
+      if (have.has(row.id)) continue;
+      const rec = head.files.find(f => f.id === row.id); if (!rec) continue;
+      await DB.put('blobs', { id: rec.id, blob });
+      await makeThumb(rec, blob);
+      await DB.put('files', rec); S.files.push(rec); added++;
+      if (added % 3 === 0) renderAll();
+    }
+    for (const m of head.meta || []) {
+      if (m.k === 'subjects') {
+        const ids = new Set(S.custom.map(s => s.id));
+        S.custom.push(...(m.list || []).filter(s => !ids.has(s.id)));
+        await DB.put('meta', { k: 'subjects', list: S.custom });
+      } else if (m.k === 'homework') {
+        const ids = new Set(S.hw.map(x => x.id));
+        S.hw.push(...(m.list || []).filter(x => !ids.has(x.id)));
+        await saveHw();
+      }
+    }
+    renderAll(); showStorage();
+    toast(added ? `تم استرجاع ${added} ملف مع العلامات والإجابات` : 'كل الملفات دي موجودة عندك بالفعل', true);
+  } catch (e) { toast('تعذر استرجاع النسخة: ' + (e?.message || 'الملف تالف')); }
+}
+function showBackupHint() {
+  const b = $('#banner'), last = ls.get('mz-backup', 0);
+  if (!S.files.length || (last && Date.now() - last < 7 * 864e5) || !b.hidden && b.dataset.k !== 'bk') return;
+  b.dataset.k = 'bk'; b.hidden = false;
+  b.replaceChildren(last ? 'عدّى أكتر من أسبوع على آخر نسخة احتياطية. ' : 'ما عملتش نسخة احتياطية لكتبك لسه. ', h('button', { class: 'btn', type: 'button', onclick: backupAll }, '💾 احفظ نسخة دلوقتي'));
+}
+$('#bkSave').addEventListener('click', backupAll);
+$('#bkLoad').addEventListener('click', () => { const i = $('#bkInput'); i.value = ''; i.click(); });
+$('#bkInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) restoreAll(f); });
+
 const ready = (async function init() {
   const ok = await DB.open();
   if (!ok) {
@@ -1583,7 +1662,7 @@ const ready = (async function init() {
   S.files = files; S.custom = meta?.list || [];
   S.hw = (hwRow?.list || []).filter(x => !x.done || Date.now() - x.doneAt < 7 * 864e5);
   document.body.classList.add('boot');
-  renderAll(true); showStorage();
+  renderAll(true); showStorage(); showBackupHint();
   setTimeout(() => document.body.classList.remove('boot'), 800);
 })();
 
