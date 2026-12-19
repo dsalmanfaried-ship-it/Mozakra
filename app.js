@@ -114,6 +114,7 @@ function kindOf(f) {
   if (/\.(txt|md|csv)$/.test(n) || t.startsWith('text/')) return 'text';
   return null;
 }
+const KIND_ICON = { pdf: '📕', image: '🖼️', audio: '🎧', video: '🎬', docx: '📘', text: '📄' };
 const KIND_LABEL = { pdf: 'PDF', image: 'صورة', audio: 'صوت', video: 'فيديو', docx: 'Word', text: 'نص' };
 
 /* ---------- thumbnails ---------- */
@@ -387,23 +388,33 @@ async function addFiles(list) {
   all.prepend(h('option', { value: '' }, 'اختيار المادة لكل الملفات'));
   all.value = '';
   all.addEventListener('change', () => { if (all.value) rows.forEach(r => { r.subIn.value = all.value; }); });
-  const body = h('div', { class: 'flist' },
+  const body = h('div', { class: 'upl' }, h('p', { class: 'lbl' }, 'راجع الاسم والمادة لكل ملف، وبعدها احفظ.'), h('div', { class: 'flist' },
     rows.length > 1 ? h('div', {}, h('div', { class: 'lbl' }, 'تطبيق مادة واحدة على الكل'), all) : null,
-    rows.map(r => h('div', { class: 'frow' }, r.nameIn, r.subIn, h('div', { class: 'kind' }, `${KIND_LABEL[r.k]} · ${fmtSize(r.f.size)}`))));
+    rows.map(r => h('div', { class: 'frow' },
+      h('span', { class: 'fic', 'aria-hidden': 'true' }, KIND_ICON[r.k]),
+      h('div', { class: 'fmain' }, r.nameIn,
+        h('div', { class: 'fsub' }, h('span', { class: 'ftype' }, `${KIND_LABEL[r.k]} · ${fmtSize(r.f.size)}`), r.subIn))))));
   modal({
-    title: `إضافة ${ok.length} ${ok.length > 10 ? 'ملف' : ok.length === 1 ? 'ملف' : 'ملفات'}`, body,
+    title: ok.length === 1 ? 'إضافة ملف' : ok.length === 2 ? 'إضافة ملفين' : `إضافة ${ok.length} ${ok.length > 10 ? 'ملف' : 'ملفات'}`, body,
     actions: [
-      { label: 'حفظ في المكتبة', cls: 'primary', run: () => { saveRows(rows); } },
+      { label: 'حفظ في المكتبة', cls: 'primary', run: () => saveRows(rows, true) },
       { label: 'إلغاء' }
     ]
   });
 }
 
-async function saveRows(rows) {
+async function saveRows(rows, inDialog) {
   try { navigator.storage?.persist?.(); } catch { /* ignore */ }
-  let done = 0;
+  let done = 0, ui = null;
+  if (inDialog) {
+    const box = $('#dlg .upl'), acts = $('#dlg .mact');
+    ui = { name: h('b', {}, ''), bar: h('i'), txt: h('span', { class: 'lbl' }, '') };
+    box?.replaceChildren(h('div', { class: 'saving' }, h('span', { class: 'loader', 'aria-hidden': 'true' }), ui.name, h('div', { class: 'bar' }, ui.bar), ui.txt));
+    acts?.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  }
   for (const r of rows) {
-    toast(`جاري الحفظ ${done + 1} من ${rows.length}…`);
+    if (ui) { ui.name.textContent = r.nameIn.value.trim() || cleanName(r.f.name); ui.bar.style.width = Math.round(done / rows.length * 100) + '%'; ui.txt.textContent = `الملف ${done + 1} من ${rows.length}`; }
+    else toast(`جاري الحفظ ${done + 1} من ${rows.length}…`);
     const rec = {
       id: uid(), name: r.nameIn.value.trim() || cleanName(r.f.name), kind: r.k, subject: r.subIn.value || 'other',
       size: r.f.size, added: Date.now(), opened: 0, pos: 1, prog: 0, total: 0, fav: false, marks: []
@@ -420,6 +431,7 @@ async function saveRows(rows) {
       break;
     }
   }
+  if (ui) ui.bar.style.width = '100%';
   if (done) toast(done === 1 ? 'تم حفظ الملف' : `تم حفظ ${done} ملفات`);
   showStorage();
 }
@@ -510,7 +522,13 @@ async function openFile(id) {
   setRead(ls.get('mz-read', 'normal')); setBri(ls.get('mz-bri', 100));
   keepAwake();
   vw.hidden = false; document.body.classList.add('noscroll');
-  stage.append(h('div', { class: 'spin' }, h('span', { class: 'loader', 'aria-hidden': 'true' }), 'جاري فتح الملف…'));
+  const sj = subj(rec.subject), tu = thumbOf(rec);
+  vw.classList.add('sj'); vw.style.setProperty('--h', sj.hue); vw.style.setProperty('--cs', (sj.sat ?? 62) + '%');
+  stage.append(h('div', { class: 'opening' },
+    tu ? h('img', { class: 'ocover', src: tu, alt: '' }) : h('span', { class: 'loader big', 'aria-hidden': 'true' }),
+    h('b', {}, rec.name),
+    h('span', { class: 'lbl' }, `${sj.name} · ${KIND_LABEL[rec.kind]}` + (rec.kind === 'pdf' && rec.pos > 1 ? ` · هنكمّل من صفحة ${rec.pos}` : '')),
+    h('div', { class: 'bar ind' }, h('i'))));
   const ctx = { rec, blob: row.blob, stage, tools, foot, side, save: (p, g) => saveProg(rec, p, g) };
   try {
     stage.replaceChildren();

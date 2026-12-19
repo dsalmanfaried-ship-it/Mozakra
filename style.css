@@ -312,3 +312,38 @@ dialog[open]::backdrop{animation:fade .2s ease}
 .loader.big::before,.loader.big::after{inset:12px;border-width:4px}
 .empty{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;background-image:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--gold) 12%,transparent),transparent 60%)}
 @media (prefers-reduced-motion:reduce){.geo .ln{stroke-dashoffset:0!important}}
+
+/* ===== upload dialog ===== */
+dialog[open]{animation:dlgIn .22s ease}
+.mbox h2{font-family:var(--display);font-size:1.35rem}
+.upl{display:flex;flex-direction:column;gap:10px;min-height:0}
+.upl>.lbl{margin:-6px 0 0}
+.flist{gap:10px}
+.frow{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.fic{flex:none;width:46px;height:46px;display:grid;place-items:center;font-size:1.5rem;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.fmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.fmain .inp{height:40px;font-weight:600;background:var(--surface)}
+.fsub{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ftype{font-size:.78rem;color:var(--muted);white-space:nowrap}
+.fsub .inp{flex:1;min-width:140px;height:38px;background:var(--surface)}
+.mact{position:sticky;bottom:0;padding-top:6px}
+.mact .btn{min-width:110px;justify-content:center}
+.mact .btn:disabled{opacity:.5;pointer-events:none}
+.saving{display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 8px;text-align:center}
+.saving b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{width:min(320px,100%);height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;border-radius:inherit;background:var(--accent);transition:width .3s}
+/* ===== opening screen ===== */
+.opening{margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center;max-width:min(360px,90%)}
+.opening b{font-size:1.05rem;line-height:1.4}
+.opening .ocover{width:min(160px,42vw);aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:6px 12px 12px 6px;background:#fff;box-shadow:0 14px 34px rgba(0,0,0,.3),inset 6px 0 0 rgba(0,0,0,.08);animation:viewerIn .35s ease}
+.bar.ind{height:5px;width:150px;margin-top:4px}
+.bar.ind>i{width:40%;background:var(--c,var(--accent));animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+/* ===== viewer bar ===== */
+.vbar{border-top:4px solid hsl(var(--h,220) var(--cs,62%) 45%);gap:10px}
+.vtitle{font-size:1.02rem}
+.tbtn{border-radius:10px;height:40px}
+.vtools{padding-block:2px}
+.vtools .tval{min-width:3.4em}
+@media (max-width:700px){.vbar{padding:8px 10px}.vtools{gap:8px}}
