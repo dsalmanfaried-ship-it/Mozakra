@@ -1374,16 +1374,17 @@ function cheer(r, st) {
 
 /* pinch to zoom on touch screens; calls onScale(ratio) when the gesture ends */
 function pinchZoom(el, onScale) {
-  let d0 = 0, ratio = 1, target = null, mid = null, raf = 0;
+  let d0 = 0, ratio = 1, target = null, mid = null, raf = 0, dx = 0, dy = 0, cur = null;
+  const pan = onScale.length > 2;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  const apply = () => { raf = 0; if (target && d0) target.style.transform = `scale(${ratio})`; };
+  const apply = () => { raf = 0; if (target && d0) target.style.transform = pan ? `translate(${dx}px,${dy}px) scale(${ratio})` : `scale(${ratio})`; };
   const reset = () => {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (target) { target.style.transform = ''; target.style.willChange = ''; }
   };
   el.addEventListener('touchstart', e => {
     if (e.touches.length !== 2) return;
-    d0 = dist(e.touches) || 1; ratio = 1; target = el.firstElementChild;
+    d0 = dist(e.touches) || 1; ratio = 1; dx = dy = 0; cur = null; target = el.firstElementChild;
     mid = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
     if (target) {
       const tr = target.getBoundingClientRect();
@@ -1395,13 +1396,14 @@ function pinchZoom(el, onScale) {
     if (e.touches.length === 2 && d0 && target) {
       e.preventDefault();
       ratio = clamp(dist(e.touches) / d0, 0.4, 4);
+      const q = e.touches; dx = (q[0].clientX + q[1].clientX) / 2 - mid.x; dy = (q[0].clientY + q[1].clientY) / 2 - mid.y; cur = { x: mid.x + dx, y: mid.y + dy };
       if (!raf) raf = requestAnimationFrame(apply);
     }
   }, { passive: false });
   el.addEventListener('touchend', e => {
     if (d0 && e.touches.length < 2) {
-      const r = ratio, m = mid; d0 = 0; reset();
-      if (Math.abs(r - 1) > 0.04) onScale(r, m);
+      const r = ratio, m = mid, c = cur; d0 = 0; reset();
+      if (Math.abs(r - 1) > 0.04) onScale(r, m, c);
     }
   });
   el.addEventListener('touchcancel', () => { d0 = 0; reset(); });
@@ -1740,11 +1742,12 @@ async function pdfViewer(ctx) {
   sizes[1] = [v1.width, v1.height];
   let mode = rec.fit?.mode || 'width', f = rec.fit?.f || 1;
 
-  const effScale = n => {
+  const sFor = (n, m, ff) => {
     const [w, hh] = sizes[n] || sizes[1];
     const aw = Math.max(120, stage.clientWidth - 24), ah = Math.max(120, stage.clientHeight - 24);
-    return mode === 'page' ? Math.min(aw / w, ah / hh) : (aw / w) * f;
+    return m === 'page' ? Math.min(aw / w, ah / hh) : (aw / w) * ff;
   };
+  const effScale = n => sFor(n, mode, f);
   const curF = () => { const [w] = sizes[1]; return effScale(1) / (Math.max(120, stage.clientWidth - 24) / w); };
 
   const pgs = [];
@@ -1773,7 +1776,7 @@ async function pdfViewer(ctx) {
       const vp = page.getViewport({ scale: effScale(n) });
       p.style.width = Math.floor(vp.width) + 'px'; p.style.height = Math.floor(vp.height) + 'px';
       let dpr = want;
-      while (dpr > 1 && vp.width * vp.height * dpr * dpr > 9e6) dpr -= 0.25;
+      while (dpr > 1 && vp.width * vp.height * dpr * dpr > 6e6) dpr -= 0.25;
       const c = document.createElement('canvas');
       if (!p.querySelector('canvas')) c.classList.add('fadein');
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr);
@@ -2115,18 +2118,74 @@ async function pdfViewer(ctx) {
     DB.put('files', rec).catch(() => {});
   }
   const centerPt = () => { const r = stage.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-  const zoomBy = (r, anchor) => setZoom('custom', curF() * r, anchor || centerPt());
+  const commitZoom = (r, a) => setZoom('custom', curF() * r, a || centerPt());
+  const rOk = r => clamp(r, 0.4 / curF(), 5 / curF());
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let anim = 0, pend = null;
+  const clearPv = () => { wrap.style.transform = ''; wrap.style.willChange = ''; };
+  function flush() { if (!anim) return; cancelAnimationFrame(anim); anim = 0; clearPv(); const c = pend; pend = null; if (c) c(); }
+  /* smooth zoom: animates the whole page stack on the GPU (follows the screen's refresh rate), then re-renders once */
+  function smoothZoom(r, at, commit) {
+    flush();
+    if (calm) { commit(); return; }
+    const tr = wrap.getBoundingClientRect(), t0 = performance.now(), D = 180;
+    wrap.style.transformOrigin = `${at.x - tr.left}px ${at.y - tr.top}px`; wrap.style.willChange = 'transform';
+    pend = commit;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      wrap.style.transform = `scale(${1 + (r - 1) * e})`;
+      if (k < 1) { anim = requestAnimationFrame(step); return; }
+      anim = 0; pend = null; clearPv(); commit();
+    };
+    anim = requestAnimationFrame(step);
+  }
+  const zoomBy = (r, a) => { r = rOk(r); if (Math.abs(r - 1) < 0.01) return; const at = a || centerPt(); smoothZoom(r, at, () => commitZoom(r, at)); };
+  /* fit the whole page, or the page width (the question in full detail) */
+  function fitTo(m, at) {
+    const a = at || centerPt(), n = curPage(), mid = pageAt(stage.scrollTop + stage.clientHeight / 2);
+    const r = sFor(n, m, m === 'width' ? 1 : f) / effScale(n);
+    const go = () => { if (m === 'page') { setZoom('page', 1); gotoPage(mid); } else setZoom('width', 1, a); };
+    if (Math.abs(r - 1) < 0.01) { flush(); go(); } else smoothZoom(r, a, go);
+  }
   tools.append(
     tb('الفهرس', () => { side.hidden = !side.hidden; if (!side.hidden) { layoutSoon(); } }),
     tb('−', () => zoomBy(1 / 1.25), { 'aria-label': 'تصغير' }), zlabel, tb('+', () => zoomBy(1.25), { 'aria-label': 'تكبير' }),
-    tb('عرض الصفحة', () => setZoom('width', 1)), tb('صفحة كاملة', () => setZoom('page', 1)), markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
+    tb('عرض الصفحة', () => fitTo('width')), tb('صفحة كاملة', () => fitTo('page')), markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
   const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
 
-  pinchZoom(stage, (r, at) => zoomBy(r, at));
-  let wheelAcc = 1, wheelAt = null;
-  const wheelApply = debounce(() => { const r = wheelAcc; wheelAcc = 1; zoomBy(r, wheelAt); }, 140);
-  const onWheel = e => { if (e.ctrlKey) { e.preventDefault(); wheelAcc *= Math.exp(-e.deltaY * 0.01); wheelAt = { x: e.clientX, y: e.clientY }; wheelApply(); } };
+  pinchZoom(stage, (r, at, to) => { flush(); commitZoom(r, at); if (to) { stage.scrollLeft -= to.x - at.x; stage.scrollTop -= to.y - at.y; } });
+  let wheelAcc = 1, wheelAt = null, wheelRaf = 0;
+  const wheelShow = () => { wheelRaf = 0; wrap.style.transform = `scale(${wheelAcc})`; };
+  const wheelApply = debounce(() => {
+    const r = wheelAcc, at = wheelAt; wheelAcc = 1;
+    if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
+    clearPv(); commitZoom(r, at);
+  }, 140);
+  const onWheel = e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault(); flush();
+    if (wheelAcc === 1) { const tr = wrap.getBoundingClientRect(); wrap.style.transformOrigin = `${e.clientX - tr.left}px ${e.clientY - tr.top}px`; wrap.style.willChange = 'transform'; wheelAt = { x: e.clientX, y: e.clientY }; }
+    wheelAcc = clamp(wheelAcc * Math.exp(-e.deltaY * 0.01), 0.4 / curF(), 5 / curF());
+    if (!wheelRaf) wheelRaf = requestAnimationFrame(wheelShow);
+    wheelApply();
+  };
   stage.addEventListener('wheel', onWheel, { passive: false });
+
+  /* double tap: whole page <-> page width, centered on the spot you tapped (off while the solve or note tools are on) */
+  let tapDown = null, lastTap = null;
+  const onTapStart = e => { tapDown = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; };
+  const onTapEnd = e => {
+    const d = tapDown; tapDown = null;
+    if (!d || e.touches.length || solve || placer.on || e.target.closest?.('.npin, button, a, input')) { lastTap = null; return; }
+    const t = e.changedTouches[0], now = Date.now();
+    if (Math.hypot(t.clientX - d.x, t.clientY - d.y) > 12 || now - d.t > 350) { lastTap = null; return; }
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 40) {
+      lastTap = null; e.preventDefault();
+      fitTo(mode === 'width' ? 'page' : 'width', { x: t.clientX, y: t.clientY });
+    } else lastTap = { x: t.clientX, y: t.clientY, t: now };
+  };
+  stage.addEventListener('touchstart', onTapStart, { passive: true });
+  stage.addEventListener('touchend', onTapEnd, { passive: false });
 
   let raf = 0;
   const onScroll = () => {
@@ -2149,7 +2208,7 @@ async function pdfViewer(ctx) {
 
   return {
     destroy() {
-      io.disconnect(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); kit.destroy();
+      io.disconnect(); ro.disconnect(); cancelAnimationFrame(anim); clearPv(); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); stage.removeEventListener('touchstart', onTapStart); stage.removeEventListener('touchend', onTapEnd); kit.destroy();
       rendered.forEach(st => { try { st.task?.cancel(); } catch { /* ignore */ } }); rendered.clear();
       try { doc.destroy(); } catch { /* ignore */ }
     }
