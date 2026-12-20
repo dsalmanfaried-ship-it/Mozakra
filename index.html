@@ -490,6 +490,13 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
   .vrail .rb .ri{font-size:1.15rem}
   .placehint{top:6px;padding:5px 12px;font-size:.78rem}
 }
+
+/* ===== sharp zoom, page pill ===== */
+.pg canvas.patch{position:absolute;display:block}
+.pgpill{position:absolute;left:12px;bottom:14px;z-index:6;padding:6px 14px;border-radius:99px;background:rgba(16,22,30,.84);color:#fff;font-size:.85rem;font-variant-numeric:tabular-nums;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .22s,transform .22s}
+.pgpill.on{opacity:1;transform:none}
+.vtools .tval{cursor:pointer;user-select:none}
+@media (prefers-reduced-motion:reduce){.pgpill{transition:none}}
 </style>
 </head>
 <body>
@@ -1373,7 +1380,7 @@ function cheer(r, st) {
 }
 
 /* pinch to zoom on touch screens; calls onScale(ratio) when the gesture ends */
-function pinchZoom(el, onScale) {
+function pinchZoom(el, onScale, range) {
   let d0 = 0, ratio = 1, target = null, mid = null, raf = 0, dx = 0, dy = 0, cur = null;
   const pan = onScale.length > 2;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -1395,7 +1402,8 @@ function pinchZoom(el, onScale) {
   el.addEventListener('touchmove', e => {
     if (e.touches.length === 2 && d0 && target) {
       e.preventDefault();
-      ratio = clamp(dist(e.touches) / d0, 0.4, 4);
+      { const raw = dist(e.touches) / d0, [lo, hi] = range ? range() : [0.4, 4]; /* rubber band past the zoom limits */
+        ratio = raw < lo ? lo * Math.pow(raw / lo, 0.35) : raw > hi ? hi * Math.pow(raw / hi, 0.35) : raw; ratio = clamp(ratio, 0.25, 6); }
       const q = e.touches; dx = (q[0].clientX + q[1].clientX) / 2 - mid.x; dy = (q[0].clientY + q[1].clientY) / 2 - mid.y; cur = { x: mid.x + dx, y: mid.y + dy };
       if (!raf) raf = requestAnimationFrame(apply);
     }
@@ -1760,6 +1768,36 @@ async function pdfViewer(ctx) {
   }
 
   const rendered = new Map(), vis = new Set();
+  /* at high zoom a whole page can't be drawn at full density (memory), so the part on screen gets its own sharp canvas */
+  const patches = new Map();
+  function dropPatch(n) {
+    const pt = patches.get(n); if (!pt) return;
+    try { pt.task?.cancel(); } catch { /* ignore */ }
+    pt.canvas?.remove(); patches.delete(n);
+  }
+  async function sharpPatch(n) {
+    const st = rendered.get(n), p = pgs[n];
+    if (!st || !st.page || !vis.has(n) || st.dpr >= st.want - 0.05 || wrap.style.transform || st.key.split('@')[0] !== String(Math.round(effScale(n) * 1000))) { dropPatch(n); return; }
+    const sr = stage.getBoundingClientRect(), pr = p.getBoundingClientRect(), m = Math.max(sr.width, sr.height) * 0.25;
+    const x0 = Math.max(0, sr.left - m - pr.left), y0 = Math.max(0, sr.top - m - pr.top);
+    const x1 = Math.min(pr.width, sr.right + m - pr.left), y1 = Math.min(pr.height, sr.bottom + m - pr.top);
+    if (x1 - x0 < 8 || y1 - y0 < 8) { dropPatch(n); return; }
+    let dx = st.want; while (dx > 1 && (x1 - x0) * (y1 - y0) * dx * dx > 5e6) dx -= 0.25;
+    if (dx <= st.dpr + 0.05) { dropPatch(n); return; }
+    const old = patches.get(n); try { old?.task?.cancel(); } catch { /* ignore */ }
+    const mineP = { task: null, canvas: null }; patches.set(n, mineP);
+    try {
+      const cv = document.createElement('canvas');
+      cv.className = 'patch'; cv.width = Math.ceil((x1 - x0) * dx); cv.height = Math.ceil((y1 - y0) * dx);
+      cv.style.cssText = `left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px`;
+      mineP.task = st.page.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: st.vp, transform: [dx, 0, 0, dx, -x0 * dx, -y0 * dx] });
+      await mineP.task.promise;
+      if (patches.get(n) !== mineP || rendered.get(n) !== st) return;
+      const base = p.querySelector('canvas:not(.patch)'); if (!base) return;
+      old?.canvas?.remove(); base.after(cv); mineP.canvas = cv;
+    } catch (e) { if (patches.get(n) === mineP && e?.name !== 'RenderingCancelledException') patches.delete(n); }
+  }
+  const patchSoon = debounce(() => vis.forEach(sharpPatch), 160);
   async function render(n) {
     const p = pgs[n], want = clamp(window.devicePixelRatio || 1, 1.25, 2.5);
     const key = Math.round(effScale(n) * 1000) + '@' + want;
@@ -1777,27 +1815,47 @@ async function pdfViewer(ctx) {
       p.style.width = Math.floor(vp.width) + 'px'; p.style.height = Math.floor(vp.height) + 'px';
       let dpr = want;
       while (dpr > 1 && vp.width * vp.height * dpr * dpr > 6e6) dpr -= 0.25;
-      const c = document.createElement('canvas');
-      if (!p.querySelector('canvas')) c.classList.add('fadein');
-      c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr);
-      mine.task = page.render({ canvasContext: c.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
-      await mine.task.promise;
+      Object.assign(mine, { page, vp, dpr, want });
+      /* big pages: a quick lower-density pass first, then the sharp pass in the background */
+      const heavy = vp.width * vp.height * dpr * dpr > 2.2e6, d1 = heavy ? Math.max(1, dpr * 0.55) : dpr;
+      const paint = async dx => {
+        const cv = document.createElement('canvas');
+        cv.width = Math.floor(vp.width * dx); cv.height = Math.floor(vp.height * dx);
+        mine.task = page.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: dx !== 1 ? [dx, 0, 0, dx, 0, 0] : undefined });
+        await mine.task.promise; return cv;
+      };
+      const hadCanvas = !!p.querySelector('canvas'), oldTl = p.querySelector('.textLayer.ok');
+      const c = await paint(d1);
       if (rendered.get(n) !== mine) return;
-      const tl = h('div', { class: 'textLayer' });
+      if (!hadCanvas) c.classList.add('fadein');
+      /* the text layer is positioned in %, so a zoom only needs its scale variable updated */
+      const tl = oldTl || h('div', { class: 'textLayer' });
       tl.style.setProperty('--scale-factor', vp.scale);
       const ans = h('div', { class: 'ans' }), nts = h('div', { class: 'nts' });
-      p.replaceChildren(c, tl, ans, nts); drawDots(n); drawPins(n);
+      dropPatch(n); p.replaceChildren(c, tl, ans, nts); drawDots(n); drawPins(n); patchSoon();
+      if (d1 < dpr) { sharpQ.push({ n, run: async () => { if (rendered.get(n) !== mine) return; const c2 = await paint(dpr); if (rendered.get(n) === mine) c.replaceWith(c2); } }); sharpPump(); }
+      if (oldTl) return;
       await idle();
       if (rendered.get(n) !== mine) return;
       const tc = await page.getTextContent();
       if (rendered.get(n) !== mine) return;
-      pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] });
+      pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] }).promise.then(() => tl.classList.add('ok')).catch(() => {});
     } catch (e) {
       if (e?.name !== 'RenderingCancelledException' && rendered.get(n) === mine) rendered.delete(n);
     }
   }
   /* render the pages closest to the reader first, two at a time */
   const todo = new Set(); let running = 0;
+  const sharpQ = []; let sharpBusy = false;
+  async function sharpPump() {
+    if (sharpBusy) return; sharpBusy = true;
+    while (sharpQ.length) {
+      await new Promise(r => requestAnimationFrame(r)); /* yield a frame so scrolling stays smooth */
+      const cp = curPage(); sharpQ.sort((a, b) => Math.abs(a.n - cp) - Math.abs(b.n - cp));
+      try { await sharpQ.shift().run(); } catch { /* cancelled by a newer zoom */ }
+    }
+    sharpBusy = false;
+  }
   function queue(n) { todo.add(n); pump(); }
   function pump() {
     while (running < 2 && todo.size) {
@@ -1811,7 +1869,7 @@ async function pdfViewer(ctx) {
   function release(n) {
     const st = rendered.get(n);
     try { st?.task?.cancel(); } catch { /* ignore */ }
-    rendered.delete(n); pgs[n].replaceChildren();
+    dropPatch(n); rendered.delete(n); pgs[n].replaceChildren();
   }
   const io = new IntersectionObserver(es => {
     for (const e of es) {
@@ -1826,7 +1884,10 @@ async function pdfViewer(ctx) {
     return lo;
   };
   const curPage = () => pageAt(stage.scrollTop + stage.clientHeight * 0.25);
-  const gotoPage = n => { n = clamp(Math.round(n) || 1, 1, N); stage.scrollTop = Math.max(0, pgs[n].offsetTop - 8); };
+  const gotoPage = (n, smooth) => {
+    n = clamp(Math.round(n) || 1, 1, N); const top = Math.max(0, pgs[n].offsetTop - 8);
+    if (smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches) stage.scrollTo({ top, behavior: 'smooth' }); else stage.scrollTop = top;
+  };
 
   /* footer */
   const pn = h('input', { class: 'pn', type: 'number', min: 1, max: N, value: rec.pos || 1, 'aria-label': 'رقم الصفحة' });
@@ -1834,7 +1895,7 @@ async function pdfViewer(ctx) {
   pn.addEventListener('change', () => gotoPage(+pn.value));
   range.addEventListener('input', () => { pn.value = range.value; });
   range.addEventListener('change', () => gotoPage(+range.value));
-  foot.append(tb('السابق', () => gotoPage(curPage() - 1)), pn, h('span', { class: 'tot' }, '/ ' + N), range, tb('التالي', () => gotoPage(curPage() + 1)));
+  foot.append(tb('السابق', () => gotoPage(curPage() - 1, true)), pn, h('span', { class: 'tot' }, '/ ' + N), range, tb('التالي', () => gotoPage(curPage() + 1, true)));
 
 
   /* ---- حل الواجب: نقطة على الاختيار ---- */
@@ -2094,7 +2155,8 @@ async function pdfViewer(ctx) {
   showTab('toc');
 
   /* zoom */
-  const zlabel = h('span', { class: 'tval' }, '100%');
+  const zlabel = h('span', { class: 'tval', title: 'اضغط لعرض الصفحة بعرض الشاشة' }, '100%');
+  zlabel.style.cursor = 'pointer'; zlabel.addEventListener('click', () => fitTo('width'));
   const updZ = () => { zlabel.textContent = Math.round(curF() * 100) + '%'; };
   function setZoom(newMode, newF, anchor) {
     const n = curPage(), pg = pgs[n], frac = (stage.scrollTop - pg.offsetTop) / Math.max(1, pg.offsetHeight);
@@ -2128,7 +2190,7 @@ async function pdfViewer(ctx) {
   function smoothZoom(r, at, commit) {
     flush();
     if (calm) { commit(); return; }
-    const tr = wrap.getBoundingClientRect(), t0 = performance.now(), D = 180;
+    const tr = wrap.getBoundingClientRect(), t0 = performance.now(), D = 230;
     wrap.style.transformOrigin = `${at.x - tr.left}px ${at.y - tr.top}px`; wrap.style.willChange = 'transform';
     pend = commit;
     const step = now => {
@@ -2153,7 +2215,7 @@ async function pdfViewer(ctx) {
     tb('عرض الصفحة', () => fitTo('width')), tb('صفحة كاملة', () => fitTo('page')), markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
   const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
 
-  pinchZoom(stage, (r, at, to) => { flush(); commitZoom(r, at); if (to) { stage.scrollLeft -= to.x - at.x; stage.scrollTop -= to.y - at.y; } });
+  pinchZoom(stage, (r, at, to) => { flush(); commitZoom(r, at); if (to) { stage.scrollLeft -= to.x - at.x; stage.scrollTop -= to.y - at.y; } }, () => [0.4 / curF(), 5 / curF()]);
   let wheelAcc = 1, wheelAt = null, wheelRaf = 0;
   const wheelShow = () => { wheelRaf = 0; wrap.style.transform = `scale(${wheelAcc})`; };
   const wheelApply = debounce(() => {
@@ -2170,6 +2232,24 @@ async function pdfViewer(ctx) {
     wheelApply();
   };
   stage.addEventListener('wheel', onWheel, { passive: false });
+  /* floating page counter while scrolling, and keyboard zoom on desktop */
+  const pill = h('div', { class: 'pgpill', 'aria-hidden': 'true' }); (stage.parentNode || document.body).append(pill);
+  let pillT = 0, pillRaf = 0;
+  const onScrollUi = () => {
+    patchSoon();
+    if (pillRaf) return;
+    pillRaf = requestAnimationFrame(() => { pillRaf = 0; pill.textContent = `${curPage()} / ${N}`; pill.classList.add('on'); clearTimeout(pillT); pillT = setTimeout(() => pill.classList.remove('on'), 900); });
+  };
+  stage.addEventListener('scroll', onScrollUi, { passive: true });
+  const onKey = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || $('#viewer')?.hidden) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / 1.25); }
+    else if (e.key === '0') { e.preventDefault(); fitTo('width'); }
+    else if (e.key === 'ArrowRight' && e.shiftKey) gotoPage(curPage() + 1, true);
+    else if (e.key === 'ArrowLeft' && e.shiftKey) gotoPage(curPage() - 1, true);
+  };
+  document.addEventListener('keydown', onKey);
 
   /* double tap: whole page <-> page width, centered on the spot you tapped (off while the solve or note tools are on) */
   let tapDown = null, lastTap = null;
@@ -2208,7 +2288,7 @@ async function pdfViewer(ctx) {
 
   return {
     destroy() {
-      io.disconnect(); ro.disconnect(); cancelAnimationFrame(anim); clearPv(); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); stage.removeEventListener('touchstart', onTapStart); stage.removeEventListener('touchend', onTapEnd); kit.destroy();
+      io.disconnect(); ro.disconnect(); cancelAnimationFrame(anim); sharpQ.length = 0; clearPv(); document.removeEventListener('keydown', onKey); stage.removeEventListener('scroll', onScrollUi); clearTimeout(pillT); pill.remove(); patches.forEach((_, k) => dropPatch(k)); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); stage.removeEventListener('touchstart', onTapStart); stage.removeEventListener('touchend', onTapEnd); kit.destroy();
       rendered.forEach(st => { try { st.task?.cancel(); } catch { /* ignore */ } }); rendered.clear();
       try { doc.destroy(); } catch { /* ignore */ }
     }
