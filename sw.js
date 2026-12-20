@@ -1,9 +1,17 @@
 /* Service worker: caches the whole app so it works fully offline. Bump VERSION on every change. */
-const VERSION = 'v1.8.0';
+const VERSION = 'v1.9.0';
 const CACHE = `mozakra-${VERSION}`;
-const PRECACHE = ["./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
+/* the app itself must be cached or installing fails (and is retried); icons are best effort so a missing one never breaks offline */
+const CORE = ['./', 'index.html'];
+const EXTRA = ['manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(CORE);
+    await Promise.allSettled(EXTRA.map(u => c.add(u)));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {
@@ -26,7 +34,10 @@ self.addEventListener('fetch', event => {
       if (res.ok && res.status === 200) cache.put(req, res.clone());
       return res;
     } catch (err) {
-      if (req.mode === 'navigate') { const home = await cache.match('index.html'); if (home) return home; }
+      if (req.mode === 'navigate') {
+        const home = (await cache.match('index.html')) || (await cache.match('./'));
+        if (home) return home;
+      }
       throw err;
     }
   })());

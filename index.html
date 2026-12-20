@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>كتبي 🥼</title>
 <meta name="claude:search" content="كتبي: مكتبة لتخزين الكتب والملفات الدراسية لطالب علمي علوم، مقسمة على المواد (عربي، إنجليزي، لغة ثانية، أحياء، كيمياء، فيزياء، جيولوجيا، دين). تفتح ملفات PDF والصور والصوت والفيديو وWord والنصوص في عارض مناسب لكل نوع، وتتذكر آخر صفحة وتدعم العلامات والفهرس والوضع الليلي. تشبه تطبيقات قراءة الكتب ومديري الملفات.">
 <meta name="description" content="كتبي، مكتبة ملفات دراسية تعمل بدون إنترنت: كتب PDF وصور وصوت وفيديو وWord في مكان واحد مع عارض مريح يتذكر آخر صفحة.">
@@ -463,6 +463,33 @@ dialog[open]{animation:dlgIn .22s ease}
 body.pindrag{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .droptarget{outline:3px solid var(--gold,#c9a227)!important;outline-offset:2px}
 .doc .droptarget{background:color-mix(in srgb,var(--gold,#c9a227) 28%,transparent);border-radius:6px}
+
+/* ===== speed, zoom and screen-size polish ===== */
+body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.viewer{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.stage.pdfstage,.stage.imgstage{touch-action:pan-x pan-y;overscroll-behavior:contain}
+.stage{overscroll-behavior:contain}
+.pg{contain:layout style}
+.pdfwrap{transform-origin:0 0}
+.pg canvas{animation:none}
+.pg canvas.fadein{animation:fade .18s ease-out}
+.enter .card{animation-duration:.28s;animation-delay:min(calc(var(--i,0)*30ms),240ms)}
+.viewer:not([hidden]){animation-duration:.18s}
+@media (orientation:landscape) and (max-height:520px){
+  .vbar{padding:4px 10px;gap:6px;flex-wrap:nowrap;border-top-width:3px}
+  .vtitle{order:0;flex:0 1 150px}
+  .vtools{order:0;width:auto;flex:1 1 0;max-width:none}
+  .tbtn{height:34px;padding:0 10px}
+  .vtools .tsel{height:34px}
+  .vfoot{padding:3px 10px}
+  .vfoot .pn{height:32px}
+  .pdfwrap{padding:8px;gap:8px}
+  .vrail{gap:6px}
+  .vrail .rb,.vrail .vsave{width:44px;height:44px;border-radius:13px}
+  .vrail .rb small{display:none}
+  .vrail .rb .ri{font-size:1.15rem}
+  .placehint{top:6px;padding:5px 12px;font-size:.78rem}
+}
 </style>
 </head>
 <body>
@@ -509,6 +536,7 @@ body.pindrag{-webkit-user-select:none;user-select:none;cursor:grabbing}
     <span class="dict" id="dictBox"></span>
     <span id="store"></span>
     <span id="net"></span>
+    <span id="pwaState"></span>
     <span>الملفات محفوظة في متصفحك على هذا الجهاز فقط ولا تُرفع لأي مكان.</span>
   </footer>
 </div>
@@ -1273,6 +1301,8 @@ function saveProg(rec, pos, prog) {
   V.saveT = setTimeout(() => DB.put('files', rec).catch(() => {}), 700);
 }
 
+let viewerPushed = false;
+function pushViewerState() { try { history.pushState({ kv: 1 }, ''); viewerPushed = true; } catch { /* ignore */ } }
 async function openFile(id) {
   const rec = S.files.find(f => f.id === id); if (!rec) return;
   const row = await DB.get('blobs', id);
@@ -1285,7 +1315,7 @@ async function openFile(id) {
   $('#vTitle').textContent = rec.name;
   setRead(ls.get('mz-read', 'normal')); setBri(ls.get('mz-bri', 100));
   keepAwake();
-  vw.hidden = false; document.body.classList.add('noscroll');
+  vw.hidden = false; document.body.classList.add('noscroll'); pushViewerState();
   const sj = subj(rec.subject), tu = thumbOf(rec);
   vw.classList.add('sj'); vw.style.setProperty('--h', sj.hue); vw.style.setProperty('--cs', (sj.sat ?? 62) + '%');
   stage.append(h('div', { class: 'opening' },
@@ -1328,6 +1358,7 @@ function closeViewer() {
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   stage.replaceChildren(); foot.replaceChildren(); tools.replaceChildren(); side.replaceChildren();
   vw.hidden = true; document.body.classList.remove('noscroll');
+  if (viewerPushed) { viewerPushed = false; try { history.back(); } catch { /* ignore */ } }
   renderAll();
   if (V.rec && V.start) cheer(V.rec, V.start);
 }
@@ -1343,25 +1374,39 @@ function cheer(r, st) {
 
 /* pinch to zoom on touch screens; calls onScale(ratio) when the gesture ends */
 function pinchZoom(el, onScale) {
-  let d0 = 0, ratio = 1, target = null;
+  let d0 = 0, ratio = 1, target = null, mid = null, raf = 0;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  el.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = dist(e.touches); ratio = 1; target = el.firstElementChild; } }, { passive: true });
+  const apply = () => { raf = 0; if (target && d0) target.style.transform = `scale(${ratio})`; };
+  const reset = () => {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (target) { target.style.transform = ''; target.style.willChange = ''; }
+  };
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2) return;
+    d0 = dist(e.touches) || 1; ratio = 1; target = el.firstElementChild;
+    mid = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+    if (target) {
+      const tr = target.getBoundingClientRect();
+      target.style.transformOrigin = `${mid.x - tr.left}px ${mid.y - tr.top}px`;
+      target.style.willChange = 'transform';
+    }
+  }, { passive: true });
   el.addEventListener('touchmove', e => {
     if (e.touches.length === 2 && d0 && target) {
       e.preventDefault();
       ratio = clamp(dist(e.touches) / d0, 0.4, 4);
-      target.style.transformOrigin = `50% ${el.scrollTop + el.clientHeight / 2}px`;
-      target.style.transform = `scale(${ratio})`;
+      if (!raf) raf = requestAnimationFrame(apply);
     }
   }, { passive: false });
   el.addEventListener('touchend', e => {
     if (d0 && e.touches.length < 2) {
-      const r = ratio; d0 = 0;
-      if (target) target.style.transform = '';
-      if (Math.abs(r - 1) > 0.04) onScale(r);
+      const r = ratio, m = mid; d0 = 0; reset();
+      if (Math.abs(r - 1) > 0.04) onScale(r, m);
     }
   });
+  el.addEventListener('touchcancel', () => { d0 = 0; reset(); });
 }
+const idle = () => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 300 }));
 
 /* ---------- notes: text + voice comments pinned to a spot the reader chooses ---------- */
 const VOICE_MAX = 600; /* seconds per voice comment */
@@ -1713,7 +1758,7 @@ async function pdfViewer(ctx) {
 
   const rendered = new Map(), vis = new Set();
   async function render(n) {
-    const p = pgs[n], want = clamp(window.devicePixelRatio || 1, 1.5, 3);
+    const p = pgs[n], want = clamp(window.devicePixelRatio || 1, 1.25, 2.5);
     const key = Math.round(effScale(n) * 1000) + '@' + want;
     const old = rendered.get(n);
     if (old && old.key === key) return;
@@ -1728,8 +1773,9 @@ async function pdfViewer(ctx) {
       const vp = page.getViewport({ scale: effScale(n) });
       p.style.width = Math.floor(vp.width) + 'px'; p.style.height = Math.floor(vp.height) + 'px';
       let dpr = want;
-      while (dpr > 1 && vp.width * vp.height * dpr * dpr > 16e6) dpr -= 0.25;
+      while (dpr > 1 && vp.width * vp.height * dpr * dpr > 9e6) dpr -= 0.25;
       const c = document.createElement('canvas');
+      if (!p.querySelector('canvas')) c.classList.add('fadein');
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr);
       mine.task = page.render({ canvasContext: c.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
       await mine.task.promise;
@@ -1738,6 +1784,8 @@ async function pdfViewer(ctx) {
       tl.style.setProperty('--scale-factor', vp.scale);
       const ans = h('div', { class: 'ans' }), nts = h('div', { class: 'nts' });
       p.replaceChildren(c, tl, ans, nts); drawDots(n); drawPins(n);
+      await idle();
+      if (rendered.get(n) !== mine) return;
       const tc = await page.getTextContent();
       if (rendered.get(n) !== mine) return;
       pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] });
@@ -1767,14 +1815,14 @@ async function pdfViewer(ctx) {
       const n = +e.target.dataset.n;
       if (e.isIntersecting) { vis.add(n); queue(n); } else { vis.delete(n); todo.delete(n); release(n); }
     }
-  }, { root: stage, rootMargin: '120% 0px' });
+  }, { root: stage, rootMargin: '80% 0px' });
 
-  const curPage = () => {
-    const top = stage.scrollTop + stage.clientHeight * 0.25;
+  const pageAt = y => {
     let lo = 1, hi = N;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pgs[m].offsetTop <= top) lo = m; else hi = m - 1; }
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pgs[m].offsetTop <= y) lo = m; else hi = m - 1; }
     return lo;
   };
+  const curPage = () => pageAt(stage.scrollTop + stage.clientHeight * 0.25);
   const gotoPage = n => { n = clamp(Math.round(n) || 1, 1, N); stage.scrollTop = Math.max(0, pgs[n].offsetTop - 8); };
 
   /* footer */
@@ -2045,25 +2093,39 @@ async function pdfViewer(ctx) {
   /* zoom */
   const zlabel = h('span', { class: 'tval' }, '100%');
   const updZ = () => { zlabel.textContent = Math.round(curF() * 100) + '%'; };
-  function setZoom(newMode, newF) {
+  function setZoom(newMode, newF, anchor) {
     const n = curPage(), pg = pgs[n], frac = (stage.scrollTop - pg.offsetTop) / Math.max(1, pg.offsetHeight);
+    let keep = null;
+    if (anchor) {
+      const r0 = stage.getBoundingClientRect(), cw = stage.clientWidth;
+      const ax = anchor.x - r0.left, ay = anchor.y - r0.top, y = stage.scrollTop + ay;
+      const m = pageAt(y), pm = pgs[m], rtl = getComputedStyle(stage).direction === 'rtl';
+      const sl = rtl ? stage.scrollLeft + (stage.scrollWidth - cw) : stage.scrollLeft;
+      keep = { m, ax, ay, rtl, cw, fy: (y - pm.offsetTop) / Math.max(1, pm.offsetHeight), w0: Math.max(1, pm.offsetWidth), dx: sl + ax - stage.scrollWidth / 2 };
+    }
     mode = newMode; f = clamp(newF, 0.4, 5);
     rec.fit = { mode, f }; layout();
-    stage.scrollTop = pgs[n].offsetTop + frac * pgs[n].offsetHeight;
+    if (keep) {
+      const pm = pgs[keep.m], k = pm.offsetWidth / keep.w0, sw = stage.scrollWidth;
+      stage.scrollTop = pm.offsetTop + keep.fy * pm.offsetHeight - keep.ay;
+      const sl = sw / 2 + keep.dx * k - keep.ax;
+      stage.scrollLeft = keep.rtl ? sl - (sw - keep.cw) : sl;
+    } else stage.scrollTop = pgs[n].offsetTop + frac * pgs[n].offsetHeight;
     vis.forEach(queue); updZ();
     DB.put('files', rec).catch(() => {});
   }
-  const zoomBy = r => setZoom('custom', curF() * r);
+  const centerPt = () => { const r = stage.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const zoomBy = (r, anchor) => setZoom('custom', curF() * r, anchor || centerPt());
   tools.append(
     tb('الفهرس', () => { side.hidden = !side.hidden; if (!side.hidden) { layoutSoon(); } }),
     tb('−', () => zoomBy(1 / 1.25), { 'aria-label': 'تصغير' }), zlabel, tb('+', () => zoomBy(1.25), { 'aria-label': 'تكبير' }),
     tb('عرض الصفحة', () => setZoom('width', 1)), tb('صفحة كاملة', () => setZoom('page', 1)), markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
   const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
 
-  pinchZoom(stage, r => zoomBy(r));
-  let wheelAcc = 1;
-  const wheelApply = debounce(() => { const r = wheelAcc; wheelAcc = 1; zoomBy(r); }, 140);
-  const onWheel = e => { if (e.ctrlKey) { e.preventDefault(); wheelAcc *= Math.exp(-e.deltaY * 0.01); wheelApply(); } };
+  pinchZoom(stage, (r, at) => zoomBy(r, at));
+  let wheelAcc = 1, wheelAt = null;
+  const wheelApply = debounce(() => { const r = wheelAcc; wheelAcc = 1; zoomBy(r, wheelAt); }, 140);
+  const onWheel = e => { if (e.ctrlKey) { e.preventDefault(); wheelAcc *= Math.exp(-e.deltaY * 0.01); wheelAt = { x: e.clientX, y: e.clientY }; wheelApply(); } };
   stage.addEventListener('wheel', onWheel, { passive: false });
 
   let raf = 0;
@@ -2269,6 +2331,13 @@ async function showStorage() {
 $('#addBtn').addEventListener('click', () => pickFiles());
 $('#fileInput').addEventListener('change', e => { const l = [...e.target.files]; if (l.length) addFiles(l); });
 $('#vClose').addEventListener('click', closeViewer);
+window.addEventListener('popstate', () => {
+  if (vw.hidden) return;
+  viewerPushed = false;
+  const d = $('#dlg');
+  if (d.open) { d.close(); pushViewerState(); return; }   /* back closes an open dialog first */
+  closeViewer();
+});
 $('#dlg').addEventListener('close', stopDictation);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopDictation(); });
 function flashSave() {
@@ -2431,12 +2500,25 @@ const ready = (async function init() {
   const out = () => { if (gone) return; gone = true; s.classList.add('out'); setTimeout(() => s.remove(), 600); };
   s.addEventListener('click', out);
   document.addEventListener('keydown', out, { once: true });
-  setTimeout(out, matchMedia('(prefers-reduced-motion: reduce)').matches ? 900 : 3000);
+  setTimeout(out, matchMedia('(prefers-reduced-motion: reduce)').matches ? 900 : 2000);
 })();
 /* ---------- PWA: install button, offline status, service worker ---------- */
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('#installBtn').hidden = false; });
-window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; });
+window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; navigator.storage?.persist?.().finally(showPwa); });
+async function showPwa() {
+  const el = $('#pwaState'); if (!el) return;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const parts = [standalone ? '📲 شغّال كتطبيق مثبّت' : '🌐 شغّال على المتصفح'];
+  let off = false;
+  try { off = !!navigator.serviceWorker?.controller && (await caches.keys()).some(k => k.startsWith('mozakra-')); } catch { /* ignore */ }
+  parts.push(off ? '✅ جاهز يشتغل بدون نت' : '⏳ هيبقى جاهز بدون نت بعد ما تفتحه مرة بالنت');
+  try { if (await navigator.storage?.persisted?.()) parts.push('🔒 التخزين محمي من المسح'); } catch { /* ignore */ }
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (standalone && ios) parts.push('ملفات التطبيق المثبّت منفصلة عن Safari، انقلها بنسخة احتياطية');
+  el.textContent = parts.join(' · ');
+}
+try { navigator.storage?.persist?.().finally(showPwa); } catch { showPwa(); }
 $('#installBtn').addEventListener('click', async () => {
   if (!deferredInstall) return;
   deferredInstall.prompt();
@@ -2447,7 +2529,8 @@ const showNet = () => { $('#net').textContent = navigator.onLine ? '' : 'أنت 
 window.addEventListener('online', showNet); window.addEventListener('offline', showNet); showNet();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  navigator.serviceWorker.ready.then(() => showPwa()).catch(() => {});
   /* a newer copy of the app finished downloading in the background: offer to switch */
   if (hadController) navigator.serviceWorker.addEventListener('controllerchange', () => {
     const b = $('#banner'); b.dataset.k = 'upd'; b.hidden = false;

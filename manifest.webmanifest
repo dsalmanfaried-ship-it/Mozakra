@@ -9,6 +9,7 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
+  "launch_handler": { "client_mode": "focus-existing" },
   "background_color": "#0b3d34",
   "theme_color": "#0b3d34",
   "categories": [
