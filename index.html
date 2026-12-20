@@ -438,6 +438,31 @@ dialog[open]{animation:dlgIn .22s ease}
 .vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rec-live{color:#d93025;font-variant-numeric:tabular-nums;animation:recblink 1s ease-in-out infinite}
 @keyframes recblink{50%{opacity:.35}}
+
+/* ===== quick rail (save / note / voice) on the right edge, middle of the page; draggable pins ===== */
+.vrail{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:8;display:flex;flex-direction:column;gap:10px;opacity:.92;transition:opacity .3s}
+.vrail.fade{opacity:.35}
+.vrail:hover,.vrail:focus-within{opacity:1}
+.vrail .rb{flex:none;width:54px;height:54px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:var(--shadow);font-weight:700;touch-action:manipulation}
+.vrail .rb[hidden]{display:none}
+.vrail .rb .ri{font-size:1.35rem;line-height:1}
+.vrail .rb small{font-size:.62rem;line-height:1.1;color:inherit}
+.vrail .rb.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.vrail .rb.rec{border-color:#2f7d5b}
+.vrail .rb.rec.on{background:#2f7d5b;color:#fff;border-color:#2f7d5b}
+.vrail .vsave{width:54px;height:54px;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vrail .vsave.ok{background:var(--ok);border-color:var(--ok);color:var(--ok-ink)}
+.vrail .rb:active{transform:scale(.94)}
+.vbody:has(.vside:not([hidden])) .vrail{display:none}
+@media (min-width:980px){.vbody:has(.vside:not([hidden])) .vrail{display:flex;right:326px}}
+.placehint{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:9;max-width:calc(100% - 96px);padding:9px 16px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:var(--shadow);font-weight:600;font-size:.9rem;text-align:center;pointer-events:none;opacity:.94}
+.placehint[hidden]{display:none}
+.npin{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+.npin.dragging{opacity:.3}
+.npin.ghost{position:fixed;z-index:120;pointer-events:none;transform:translate(-50%,calc(-100% - 7px)) scale(1.18);box-shadow:0 6px 16px rgba(0,0,0,.45);animation:none;cursor:grabbing}
+body.pindrag{-webkit-user-select:none;user-select:none;cursor:grabbing}
+.droptarget{outline:3px solid var(--gold,#c9a227)!important;outline-offset:2px}
+.doc .droptarget{background:color-mix(in srgb,var(--gold,#c9a227) 28%,transparent);border-radius:6px}
 </style>
 </head>
 <body>
@@ -493,7 +518,6 @@ dialog[open]{animation:dlgIn .22s ease}
 
 <div id="viewer" class="viewer" hidden data-read="normal">
   <div class="vbar">
-    <button id="vSave" class="btn vsave" type="button" aria-label="حفظ" title="حفظ">💾</button>
     <button id="vClose" class="btn" type="button">رجوع</button>
     <div id="vTitle" class="vtitle"></div>
     <div id="vTools" class="vtools"></div>
@@ -502,6 +526,12 @@ dialog[open]{animation:dlgIn .22s ease}
     <div id="vDim" class="vdim" aria-hidden="true"></div>
     <aside id="vSide" class="vside" hidden></aside>
     <div id="vStage" class="stage"></div>
+    <div id="placeHint" class="placehint" role="status" hidden></div>
+    <div id="vRail" class="vrail" role="toolbar" aria-label="أدوات سريعة">
+      <button id="vSave" class="rb vsave" type="button" aria-label="حفظ" title="حفظ"><span class="ri">💾</span><small>حفظ</small></button>
+      <button id="rbNote" class="rb" type="button" aria-label="إضافة ملحوظة في مكان تختاره" title="ملحوظة في مكان تختاره" hidden><span class="ri">📝</span><small>ملحوظة</small></button>
+      <button id="rbRec" class="rb rec" type="button" aria-label="تسجيل تعليق صوتي في مكان تختاره" title="تسجيل صوتي في مكان تختاره" hidden><span class="ri">🎙️</span><small>تسجيل</small></button>
+    </div>
   </div>
   <div id="vFoot" class="vfoot"></div>
 </div>
@@ -1249,7 +1279,7 @@ async function openFile(id) {
   if (!row) { toast('الملف غير موجود في التخزين'); return; }
   rec.opened = Date.now();
   DB.put('files', rec).catch(() => {});
-  V.rec = rec; V.start = { pos: rec.pos, prog: rec.prog };
+  V.rec = rec; V.start = { pos: rec.pos, prog: rec.prog }; V.kit = null; railSync();
   stage.replaceChildren(); tools.replaceChildren(); foot.replaceChildren(); side.replaceChildren(); side.hidden = true;
   stage.className = 'stage'; stage.scrollTop = 0;
   $('#vTitle').textContent = rec.name;
@@ -1293,7 +1323,7 @@ function closeViewer() {
   clearTimeout(V.saveT);
   if (V.rec) DB.put('files', V.rec).catch(() => {});
   try { V.cur?.destroy?.(); } catch { /* ignore */ }
-  V.cur = null;
+  V.cur = null; V.kit = null; railSync();
   try { V.wake?.release?.(); } catch { /* ignore */ } V.wake = null;
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   stage.replaceChildren(); foot.replaceChildren(); tools.replaceChildren(); side.replaceChildren();
@@ -1380,12 +1410,103 @@ async function startRecorder(onTick, onLimit) {
   return ctl;
 }
 
-const pinEl = (n, kit, extra = '') => h('button', {
-  type: 'button', class: ('npin ' + (n.vid ? 'v ' : '') + extra).trim(), dataset: { id: n.id },
-  style: n.x != null && !extra.includes('inl') ? `--x:${n.x};--y:${n.y}` : null,
-  'aria-label': 'ملحوظة', title: (n.text || 'تعليق صوتي').slice(0, 60),
-  onclick: ev => { ev.stopPropagation(); kit.open(n); }
-}, n.vid ? '🎙️' : '📝');
+const pinEl = (n, kit, extra = '') => {
+  const flag = { moved: false };
+  const b = h('button', {
+    type: 'button', class: ('npin ' + (n.vid ? 'v ' : '') + extra).trim(), dataset: { id: n.id },
+    style: n.x != null && !extra.includes('inl') ? `--x:${n.x};--y:${n.y}` : null,
+    'aria-label': 'ملحوظة. اسحبها لمكان تاني لو عايز', title: (n.text || 'تعليق صوتي').slice(0, 60),
+    onclick: ev => { ev.stopPropagation(); if (flag.moved) { flag.moved = false; return; } kit.open(n); }
+  }, n.vid ? '🎙️' : '📝');
+  if (kit.ad.dragTo) dragPin(b, n, kit, flag);
+  return b;
+};
+
+/* drag a pin (note or voice comment) onto any other spot: another question, paragraph or part of the picture */
+function dragPin(btn, n, kit, flag) {
+  const { ad, rec } = kit;
+  let st = null, ghost = null, raf = 0, tip = null, hot = null;
+  const hl = el => { if (hot === el) return; hot?.classList.remove('droptarget'); hot = el; hot?.classList.add('droptarget'); };
+  const probe = () => { const hit = ad.dragTo(tip.x, tip.y); hl(hit?.el || null); return hit; };
+  const sp = v => Math.sign(v) * Math.min(26, Math.abs(v) / 3 + 2);
+  const loop = () => {
+    raf = 0; if (!st || !st.moved || !tip) return;
+    const r = stage.getBoundingClientRect(), E = 70;
+    const dy = tip.y < r.top + E ? tip.y - (r.top + E) : tip.y > r.bottom - E ? tip.y - (r.bottom - E) : 0;
+    const dx = tip.x < r.left + E ? tip.x - (r.left + E) : tip.x > r.right - E ? tip.x - (r.right - E) : 0;
+    if (dx || dy) { stage.scrollBy(dx ? sp(dx) : 0, dy ? sp(dy) : 0); probe(); }
+    raf = requestAnimationFrame(loop);
+  };
+  const onMove = e => {
+    if (!st || e.pointerId !== st.id) return;
+    if (!st.moved) {
+      if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < 9) return;
+      st.moved = true; flag.moved = true;
+      ghost = h('div', { class: 'npin ghost' + (n.vid ? ' v' : '') }, n.vid ? '🎙️' : '📝');
+      document.body.append(ghost); document.body.classList.add('pindrag'); btn.classList.add('dragging');
+    }
+    e.preventDefault();
+    tip = { x: e.clientX, y: e.clientY - st.off };
+    ghost.style.left = tip.x + 'px'; ghost.style.top = tip.y + 'px';
+    probe();
+    if (!raf) raf = requestAnimationFrame(loop);
+  };
+  const off = () => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+  };
+  async function finish(e, cancel) {
+    if (!st || e.pointerId !== st.id) return;
+    const s0 = st; st = null; off();
+    cancelAnimationFrame(raf); raf = 0;
+    if (!s0.moved) return;
+    setTimeout(() => { flag.moved = false; }, 80);
+    const hit = !cancel && tip ? ad.dragTo(tip.x, tip.y) : null;
+    hl(null); ghost?.remove(); ghost = null; document.body.classList.remove('pindrag'); btn.classList.remove('dragging');
+    if (cancel) return;
+    if (!hit) { toast('سيبها جوه الصفحة، على السؤال اللي عايزه'); return; }
+    delete n.q; Object.assign(n, hit.anchor); n.up = Date.now();
+    try { await DB.put('files', rec); flashSave(); } catch { toast('تعذر حفظ المكان الجديد'); }
+    kit.changed(); toast('اتنقلت للمكان الجديد ✓', true);
+  }
+  const onUp = e => finish(e, false), onCancel = e => finish(e, true);
+  btn.addEventListener('pointerdown', e => {
+    if (e.button > 0 || !e.isPrimary) return;
+    st = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, off: e.pointerType === 'touch' ? 46 : 0 };
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  });
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/* quick rail on the right edge: save, note, voice comment. The note and voice buttons start the same "pick a spot" flow. */
+let railMode = null;
+function railSync() {
+  const nb = $('#rbNote'), rb = $('#rbRec'), hint = $('#placeHint'); if (!nb) return;
+  const k = V.kit, placing = stage.classList.contains('noting');
+  if (!placing) railMode = null;
+  nb.hidden = rb.hidden = !k;
+  nb.classList.toggle('on', placing && railMode !== 'rec');
+  rb.classList.toggle('on', placing && railMode === 'rec');
+  nb.querySelector('small').textContent = k?.ad.at ? 'ملحوظة هنا' : 'ملحوظة';
+  rb.querySelector('small').textContent = k?.ad.at ? 'تسجيل هنا' : 'تسجيل';
+  hint.hidden = !placing;
+  hint.textContent = (railMode === 'rec' ? '🎙️ اضغط على السؤال اللي عايز تسجّل عنده' : '📝 اضغط على السؤال اللي عايز تحط عنده الملحوظة') + ' · للإلغاء اضغط الزر تاني';
+}
+function railGo(mode) {
+  const k = V.kit; if (!k) return;
+  if (stage.classList.contains('noting')) {
+    const same = (railMode || 'note') === mode;
+    k.ad.togglePlace?.();
+    if (same) return;
+  }
+  railMode = mode;
+  k.begin({ autoRec: mode === 'rec' });
+  if (!stage.classList.contains('noting')) railMode = null;
+  railSync();
+}
 
 /* pick a spot: next tap on the page/paragraph/image becomes the note's place */
 function makePlacer(stage, btn, hint, onToggle) {
@@ -1395,6 +1516,7 @@ function makePlacer(stage, btn, hint, onToggle) {
     stage.classList.toggle('noting', on);
     const b = btn(); if (b) { b.classList.toggle('on', on); b.textContent = on ? '✖ إلغاء الملحوظة' : '📝 ملحوظة'; }
     onToggle?.(on);
+    railSync();
   };
   P.toggle = cb => { if (P.on) { P.set(false); return; } P.set(true); P.cb = cb; toast(hint); };
   P.take = anchor => { const cb = P.cb; P.set(false); cb?.(anchor); };
@@ -1407,11 +1529,11 @@ function makeKit(ctx, ad) {
   kit.sorted = () => rec.notes.slice().sort(ad.order);
   kit.newNote = anchor => ({ id: uid(), text: '', vid: 0, vd: 0, at: Date.now(), up: Date.now(), ...anchor });
   kit.open = n => openNoteEditor(kit, n, false);
-  kit.begin = () => {
+  kit.begin = (opts = {}) => {
     const sel = ad.selection?.();
-    if (sel) { openNoteEditor(kit, kit.newNote(sel), true); return; }
-    if (ad.at) { openNoteEditor(kit, kit.newNote(ad.at()), true); return; }
-    ad.togglePlace(anchor => openNoteEditor(kit, kit.newNote(anchor), true));
+    if (sel) { openNoteEditor(kit, kit.newNote(sel), true, opts); return; }
+    if (ad.at) { openNoteEditor(kit, kit.newNote(ad.at()), true, opts); return; }
+    ad.togglePlace(anchor => openNoteEditor(kit, kit.newNote(anchor), true, opts));
   };
   const copyAll = async () => {
     const txt = kit.sorted().map(n => `${ad.label(n)}${n.q ? ' «' + n.q + '»' : ''}\n${n.text || '(تعليق صوتي)'}`).join('\n\n');
@@ -1433,7 +1555,8 @@ function makeKit(ctx, ad) {
       : [h('p', { class: 'muted' }, 'لسه مفيش ملحوظات. اضغط «📝 ملحوظة»، حدد المكان اللي عايزه، وبعدها اكتب أو اتكلم أو سجّل صوتك.')]));
   };
   kit.changed = () => { ad.redraw?.(); kit.renderList(); };
-  kit.destroy = () => { stopVoice(); ad.destroy?.(); };
+  kit.destroy = () => { stopVoice(); ad.destroy?.(); if (V.kit === kit) { V.kit = null; railSync(); } };
+  V.kit = kit; railSync();
   return kit;
 }
 
@@ -1449,7 +1572,7 @@ function mountKit(ctx, kit) {
   kit.renderList();
 }
 
-function openNoteEditor(kit, note, isNew) {
+function openNoteEditor(kit, note, isNew, opts = {}) {
   const { rec, ad } = kit;
   $('#toast').hidden = true;
   try { V.cur?.pause?.(); } catch { /* ignore */ }
@@ -1500,6 +1623,7 @@ function openNoteEditor(kit, note, isNew) {
     }
   }
   drawVoice();
+  if (opts.autoRec) setTimeout(() => { if (!ctl) startRec(); }, 150);
 
   const commitDraft = async () => {
     if (ctl) await finishRec();
@@ -1518,7 +1642,7 @@ function openNoteEditor(kit, note, isNew) {
   };
   let armed = false;
   const actions = [
-    { label: 'حفظ', cls: 'primary', run: async () => { if (!(await commitDraft())) return false; toast('تم حفظ الملحوظة'); } },
+    { label: 'حفظ', cls: 'primary', run: async () => { const wasNew = isNew; if (!(await commitDraft())) return false; toast(wasNew ? 'تم حفظ الملحوظة. تقدر تسحبها لأي مكان تاني' : 'تم حفظ الملحوظة'); } },
     { label: 'إلغاء' }
   ];
   if (!isNew && (ad.togglePlace || ad.at)) {
@@ -1549,7 +1673,7 @@ function openNoteEditor(kit, note, isNew) {
     if (ctl) { try { ctl.abort(); } catch { /* ignore */ } ctl = null; }
     vbox.querySelector('audio')?.pause();
   }, { once: true });
-  if (isNew) setTimeout(() => ta.focus(), 80);
+  if (isNew && !opts.autoRec) setTimeout(() => ta.focus(), 80);
 }
 
 /* ---------- PDF viewer ---------- */
@@ -1856,6 +1980,11 @@ async function pdfViewer(ctx) {
     label: n => 'صفحة ' + n.p, order: (a, b) => a.p - b.p || a.y - b.y || a.x - b.x,
     redraw: () => rendered.forEach((_, k) => drawPins(k)),
     togglePlace: placer.toggle,
+    dragTo: (cx, cy) => {
+      const pg = document.elementFromPoint(cx, cy)?.closest?.('.pg'); if (!pg || !wrap.contains(pg)) return null;
+      const r = pg.getBoundingClientRect();
+      return { el: pg, anchor: { p: +pg.dataset.n, x: r4(clamp((cx - r.left) / r.width, 0.01, 0.99)), y: r4(clamp((cy - r.top) / r.height, 0.01, 0.99)) } };
+    },
     selection: () => { const m = selMemo; selMemo = null; return m && Date.now() - m.t < 20000 ? { p: m.p, x: m.x, y: m.y, q: m.q } : null; },
     jump: n => { const pg = pgs[n.p]; stage.scrollTop = Math.max(0, pg.offsetTop + n.y * pg.offsetHeight - stage.clientHeight * 0.35); setTimeout(() => flashPin(n), 300); },
     destroy: () => document.removeEventListener('selectionchange', onSel)
@@ -2012,6 +2141,7 @@ async function imageViewer(ctx) {
   });
   kit = makeKit(ctx, {
     label: () => 'على الصورة', order: (a, b) => a.y - b.y || a.x - b.x, redraw: drawPins, togglePlace: placer.toggle,
+    dragTo: (cx, cy) => { const p = local(cx, cy); return p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 ? null : { el: box, anchor: { x: r4(p.x), y: r4(p.y) } }; },
     jump: n => { const el = pins.querySelector(`[data-id="${n.id}"]`); if (!el) return; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2000); }
   });
   mountKit(ctx, kit); update(); drawPins();
@@ -2090,6 +2220,7 @@ function docNotes(ctx, art, blocks) {
   });
   kit = makeKit(ctx, {
     label: n => 'فقرة ' + (n.b + 1), order: (a, b) => a.b - b.b, redraw: draw, togglePlace: placer.toggle,
+    dragTo: (cx, cy) => { const blk = blockOf(document.elementFromPoint(cx, cy)); const i = blocks.indexOf(blk); return i < 0 ? null : { el: blk, anchor: { b: i, q: snippet(blk) } }; },
     selection: () => { const m = selMemo; selMemo = null; return m && m.b >= 0 && Date.now() - m.t < 20000 ? { b: m.b, q: m.q } : null; },
     jump: n => { const b = blocks[n.b]; if (!b) return; b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 1800); },
     destroy: () => document.removeEventListener('selectionchange', onSel)
@@ -2141,20 +2272,25 @@ $('#vClose').addEventListener('click', closeViewer);
 $('#dlg').addEventListener('close', stopDictation);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopDictation(); });
 function flashSave() {
-  const b = $('#vSave'); if (!b) return;
-  b.classList.add('ok'); b.textContent = '✓'; clearTimeout(b._t);
-  b._t = setTimeout(() => { b.classList.remove('ok'); b.textContent = '💾'; }, 1500);
+  const b = $('#vSave'); if (!b) return; const ic = $('.ri', b) || b;
+  b.classList.add('ok'); ic.textContent = '✓'; clearTimeout(b._t);
+  b._t = setTimeout(() => { b.classList.remove('ok'); ic.textContent = '💾'; }, 1500);
 }
 $('#vSave').addEventListener('click', async () => {
   clearTimeout(V.saveT);
   try { if (V.rec) await DB.put('files', V.rec); flashSave(); toast('تم حفظ تقدمك وإجاباتك وملحوظاتك'); }
   catch { toast('تعذر الحفظ. المساحة غير كافية؟'); }
 });
+$('#rbNote').addEventListener('click', () => railGo('note'));
+$('#rbRec').addEventListener('click', () => railGo('rec'));
+stage.addEventListener('scroll', () => {
+  const r = $('#vRail'); r.classList.add('fade'); clearTimeout(r._t); r._t = setTimeout(() => r.classList.remove('fade'), 900);
+}, { passive: true });
 $('#q').addEventListener('input', debounce(e => { S.q = e.target.value; renderGrid(); }, 120));
 $('#sort').value = S.sort;
 $('#sort').addEventListener('change', e => { S.sort = e.target.value; ls.set('mz-sort', S.sort); renderGrid(true); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !vw.hidden && !$('#dlg').open && !document.fullscreenElement) closeViewer();
+  if (e.key === 'Escape' && !vw.hidden && !$('#dlg').open && !document.fullscreenElement) { if (stage.classList.contains('noting')) V.kit?.ad.togglePlace?.(); else closeViewer(); }
 });
 let dragDepth = 0;
 const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
