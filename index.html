@@ -497,6 +497,33 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
 .pgpill.on{opacity:1;transform:none}
 .vtools .tval{cursor:pointer;user-select:none}
 @media (prefers-reduced-motion:reduce){.pgpill{transition:none}}
+
+/* ===== focus mode: full screen, top bar hidden, bottom arrows only (faint) ===== */
+.vfocus{flex:none;width:40px;padding:0;font-size:1.15rem}
+.vreveal{display:none;position:absolute;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:9;width:56px;height:22px;padding:0;border:0;border-radius:0 0 14px 14px;background:rgba(0,0,0,.5);color:#fff;font-size:15px;line-height:1;opacity:.3;transition:opacity .25s}
+.vreveal:hover,.vreveal:active,.vreveal:focus-visible{opacity:.95}
+.viewer.focus .vbar{display:none}
+.viewer.focus .vreveal{display:block}
+.viewer.focus .vfoot{position:absolute;left:0;right:0;bottom:0;z-index:9;background:none;border:0;padding:0 10px calc(env(safe-area-inset-bottom,0px) + 10px);justify-content:space-between;pointer-events:none}
+.viewer.focus .vfoot>*{display:none}
+.viewer.focus .vfoot>.tbtn:first-child,.viewer.focus .vfoot>.tbtn:last-child{display:grid;place-items:center;pointer-events:auto;width:46px;height:46px;min-width:0;padding:0;border-radius:50%;border-color:transparent;background:rgba(0,0,0,.55);color:#fff;font-size:0;opacity:.22;transition:opacity .25s,transform .15s;animation:fhint 2.6s ease-out}
+.viewer.focus .vfoot>.tbtn:first-child::before,.viewer.focus .vfoot>.tbtn:last-child::before{font-size:1.7rem;line-height:1;direction:ltr;unicode-bidi:isolate}
+.viewer.focus .vfoot>.tbtn:first-child::before{content:'›'}
+.viewer.focus .vfoot>.tbtn:last-child::before{content:'‹'}
+.viewer.focus .vfoot>.tbtn:active{opacity:.9}
+.viewer.focus .pgpill{left:50%;bottom:auto;top:10px;transform:translateX(-50%) translateY(-6px)}
+.viewer.focus .pgpill.on{transform:translateX(-50%)}
+@keyframes fhint{0%,60%{opacity:.7}100%{opacity:.22}}
+@media (prefers-reduced-motion:reduce){.viewer.focus .vfoot>.tbtn{animation:none}}
+
+/* ===== best full screen ===== */
+@supports (height:100dvh){.viewer{height:100dvh;bottom:auto}}
+.viewer.focus .stage{background:var(--bg)}
+.viewer.focus .pdfwrap{padding:3px;gap:4px}
+.viewer.focus .pg{box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+.viewer.focus .vrail{opacity:.3}
+.viewer.focus .vrail:hover,.viewer.focus .vrail:focus-within,.viewer.focus .vrail:active{opacity:1}
+.viewer.focus[data-read="night"] .stage{background:#000}
 </style>
 </head>
 <body>
@@ -554,6 +581,7 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
 <div id="viewer" class="viewer" hidden data-read="normal">
   <div class="vbar">
     <button id="vClose" class="btn" type="button">رجوع</button>
+    <button id="vFocus" class="btn vfocus" type="button" aria-label="إخفاء الأزرار وعرض بحجم الشاشة كامل" title="إخفاء الأزرار (وضع التركيز)">⛶</button>
     <div id="vTitle" class="vtitle"></div>
     <div id="vTools" class="vtools"></div>
   </div>
@@ -568,6 +596,7 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
       <button id="rbRec" class="rb rec" type="button" aria-label="تسجيل تعليق صوتي في مكان تختاره" title="تسجيل صوتي في مكان تختاره" hidden><span class="ri">🎙️</span><small>تسجيل</small></button>
     </div>
   </div>
+  <button id="vReveal" class="vreveal" type="button" aria-label="إظهار الأزرار" title="إظهار الأزرار">⌄</button>
   <div id="vFoot" class="vfoot"></div>
 </div>
 
@@ -1320,7 +1349,7 @@ async function openFile(id) {
   stage.replaceChildren(); tools.replaceChildren(); foot.replaceChildren(); side.replaceChildren(); side.hidden = true;
   stage.className = 'stage'; stage.scrollTop = 0;
   $('#vTitle').textContent = rec.name;
-  setRead(ls.get('mz-read', 'normal')); setBri(ls.get('mz-bri', 100));
+  vw.classList.toggle('focus', !!ls.get('mz-focus', false)); setRead(ls.get('mz-read', 'normal')); setBri(ls.get('mz-bri', 100));
   keepAwake();
   vw.hidden = false; document.body.classList.add('noscroll'); pushViewerState();
   const sj = subj(rec.subject), tu = thumbOf(rec);
@@ -1752,11 +1781,12 @@ async function pdfViewer(ctx) {
 
   const sFor = (n, m, ff) => {
     const [w, hh] = sizes[n] || sizes[1];
-    const aw = Math.max(120, stage.clientWidth - 24), ah = Math.max(120, stage.clientHeight - 24);
+    const pad = vw.classList.contains('focus') ? 6 : 24;
+    const aw = Math.max(120, stage.clientWidth - pad), ah = Math.max(120, stage.clientHeight - pad);
     return m === 'page' ? Math.min(aw / w, ah / hh) : (aw / w) * ff;
   };
   const effScale = n => sFor(n, mode, f);
-  const curF = () => { const [w] = sizes[1]; return effScale(1) / (Math.max(120, stage.clientWidth - 24) / w); };
+  const curF = () => { const [w] = sizes[1]; return effScale(1) / (Math.max(120, stage.clientWidth - (vw.classList.contains('focus') ? 6 : 24)) / w); };
 
   const pgs = [];
   for (let n = 1; n <= N; n++) { const p = h('div', { class: 'pg', dataset: { n } }); pgs[n] = p; wrap.append(p); }
@@ -2470,6 +2500,20 @@ async function showStorage() {
 $('#addBtn').addEventListener('click', () => pickFiles());
 $('#fileInput').addEventListener('change', e => { const l = [...e.target.files]; if (l.length) addFiles(l); });
 $('#vClose').addEventListener('click', closeViewer);
+/* focus mode: whole screen for the page. Top bar hidden; only faint previous/next arrows stay at the bottom corners */
+function setFocus(on, quiet) {
+  vw.classList.toggle('focus', !!on); ls.set('mz-focus', !!on);
+  if (on) {
+    try { if (!document.fullscreenElement && !quiet) vw.requestFullscreen?.().catch(() => {}); } catch { /* ignore */ }
+    if (!quiet && !ls.get('mz-focus-hint', false)) { ls.set('mz-focus-hint', true); toast('وضع التركيز: السهم الصغير فوق بيرجّع الأزرار، والأسهم الباهتة تحت للتنقل.'); }
+  } else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+$('#vFocus').addEventListener('click', () => setFocus(true));
+$('#vReveal').addEventListener('click', () => setFocus(false));
+document.addEventListener('keydown', e => {
+  if (vw.hidden || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || $('#dlg').open) return;
+  if (e.key === 'f' || e.key === 'F') { e.preventDefault(); setFocus(!vw.classList.contains('focus')); }
+});
 window.addEventListener('popstate', () => {
   if (vw.hidden) return;
   viewerPushed = false;

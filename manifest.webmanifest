@@ -7,9 +7,8 @@
   "dir": "rtl",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
-  "launch_handler": { "client_mode": "focus-existing" },
   "background_color": "#0b3d34",
   "theme_color": "#0b3d34",
   "categories": [
@@ -35,5 +34,9 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone"
   ]
 }
