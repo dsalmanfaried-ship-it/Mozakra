@@ -524,6 +524,16 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
 .viewer.focus .vrail{opacity:.3}
 .viewer.focus .vrail:hover,.viewer.focus .vrail:focus-within,.viewer.focus .vrail:active{opacity:1}
 .viewer.focus[data-read="night"] .stage{background:#000}
+
+/* ===== in-book search + highlights ===== */
+.sbar{position:absolute;top:8px;left:8px;right:8px;z-index:10;display:flex;gap:6px;align-items:center;padding:8px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.sbar[hidden]{display:none}
+.sbar .inp{flex:1;min-width:0;height:40px}
+.sbar .lbl{white-space:nowrap;min-width:3.2em;text-align:center}
+.sbar .tbtn{width:40px;padding:0;flex:none}
+.viewer.focus .sbar{top:30px}
+.textLayer span.hit{background:rgba(255,214,0,.42);border-radius:3px}
+.textLayer span.cur{background:rgba(255,120,0,.55);outline:2px solid #ff7a00}
 </style>
 </head>
 <body>
@@ -1232,7 +1242,14 @@ async function addFiles(list) {
 
 async function saveRows(rows, inDialog) {
   try { navigator.storage?.persist?.(); } catch { /* ignore */ }
-  let done = 0, ui = null;
+  let done = 0, ui = null, skipped = 0;
+  try {
+    const est = await navigator.storage?.estimate?.();
+    if (est && est.quota) {
+      const need = rows.reduce((t, r) => t + (r.f?.size || 0), 0), free = est.quota - (est.usage || 0);
+      if (need > free * 0.95) { toast('المساحة مش كافية: محتاج ' + fmtSize(need) + ' وفاضل ' + fmtSize(free) + '. احذف ملفات الأول.'); return; }
+    }
+  } catch { /* ignore */ }
   if (inDialog) {
     const box = $('#dlg .upl'), acts = $('#dlg .mact');
     ui = { name: h('b', {}, ''), bar: h('i'), txt: h('span', { class: 'lbl' }, '') };
@@ -1240,6 +1257,8 @@ async function saveRows(rows, inDialog) {
     acts?.querySelectorAll('button').forEach(b => { b.disabled = true; });
   }
   for (const r of rows) {
+    const nmChk = r.nameIn.value.trim() || cleanName(r.f.name);
+    if (S.files.some(f => f.name === nmChk && f.size === r.f.size)) { skipped++; toast('«' + nmChk + '» موجود بالفعل في المكتبة'); continue; }
     if (ui) { ui.name.textContent = r.nameIn.value.trim() || cleanName(r.f.name); ui.bar.style.width = Math.round(done / rows.length * 100) + '%'; ui.txt.textContent = `الملف ${done + 1} من ${rows.length}`; }
     else toast(`جاري الحفظ ${done + 1} من ${rows.length}…`);
     const rec = {
@@ -1251,13 +1270,13 @@ async function saveRows(rows, inDialog) {
       await makeThumb(rec, r.f);
       await DB.put('files', rec);
       S.files.push(rec); done++;
-      renderAll();
     } catch (e) {
       await DB.del('blobs', rec.id).catch(() => {});
       toast('المساحة غير كافية لحفظ «' + rec.name + '». احذف بعض الملفات وجرّب تاني.');
       break;
     }
   }
+  if (done) renderAll();
   if (ui) ui.bar.style.width = '100%';
   if (done) toast(done === 1 ? 'تم حفظ الملف' : `تم حفظ ${done} ملفات`);
   showStorage();
@@ -1829,7 +1848,7 @@ async function pdfViewer(ctx) {
   }
   const patchSoon = debounce(() => vis.forEach(sharpPatch), 160);
   async function render(n) {
-    const p = pgs[n], want = clamp(window.devicePixelRatio || 1, 1.25, 2.5);
+    const p = pgs[n], want = Math.min(clamp(window.devicePixelRatio || 1, 1.25, 2.5), 2);
     const key = Math.round(effScale(n) * 1000) + '@' + want;
     const old = rendered.get(n);
     if (old && old.key === key) return;
@@ -1869,7 +1888,7 @@ async function pdfViewer(ctx) {
       if (rendered.get(n) !== mine) return;
       const tc = await page.getTextContent();
       if (rendered.get(n) !== mine) return;
-      pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] }).promise.then(() => tl.classList.add('ok')).catch(() => {});
+      pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] }).promise.then(() => { tl.classList.add('ok'); applyHits(n); }).catch(() => {});
     } catch (e) {
       if (e?.name !== 'RenderingCancelledException' && rendered.get(n) === mine) rendered.delete(n);
     }
@@ -2239,10 +2258,96 @@ async function pdfViewer(ctx) {
     const go = () => { if (m === 'page') { setZoom('page', 1); gotoPage(mid); } else setZoom('width', 1, a); };
     if (Math.abs(r - 1) < 0.01) { flush(); go(); } else smoothZoom(r, a, go);
   }
+  /* ---- search inside the book + read aloud (browser speech, works offline when the phone has an Arabic voice) ---- */
+  const nz = s => s.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  const itemCache = new Map();
+  async function pageItems(n) {
+    let a = itemCache.get(n); if (a) return a;
+    let tc = textCache.get(n); if (!tc) { tc = await (await doc.getPage(n)).getTextContent(); textCache.set(n, tc); }
+    a = tc.items.filter(i => i.str && i.str.trim()).map(i => nz(i.str)); itemCache.set(n, a); return a;
+  }
+  let sq = '', hits = [], hi = -1, sTok = 0;
+  const sin = h('input', { type: 'search', class: 'inp', placeholder: 'ابحث في الكتاب…', 'aria-label': 'بحث في الكتاب' });
+  const scnt = h('span', { class: 'lbl' }, '');
+  const sbar = h('div', { class: 'sbar', hidden: true }, sin, scnt,
+    tb('↑', () => stepHit(-1), { 'aria-label': 'النتيجة السابقة' }), tb('↓', () => stepHit(1), { 'aria-label': 'النتيجة التالية' }),
+    tb('✕', () => closeSearch(), { 'aria-label': 'إغلاق البحث' }));
+  (stage.parentNode || document.body).append(sbar);
+  function clearHits() { pgs.forEach(p => p?.querySelectorAll?.('.textLayer .hit').forEach(s => s.classList.remove('hit', 'cur'))); }
+  function applyHits(n, scroll) {
+    if (!sq) return false;
+    const tl = pgs[n]?.querySelector('.textLayer.ok'); if (!tl) return false;
+    const spans = [...tl.querySelectorAll('span')].filter(s => nz(s.textContent).includes(sq));
+    const cur = hits[hi]?.n === n ? spans[hits[hi].k] || spans[0] : null;
+    spans.forEach(s => { s.classList.add('hit'); s.classList.toggle('cur', s === cur); });
+    if (scroll && cur) {
+      const r = cur.getBoundingClientRect(), s = stage.getBoundingClientRect();
+      stage.scrollTop += r.top - s.top - s.height * 0.35;
+      if (r.left < s.left || r.right > s.right) stage.scrollLeft += r.left - s.left - s.width * 0.3;
+    }
+    return true;
+  }
+  async function showHit() {
+    const t = hits[hi]; scnt.textContent = `${hi + 1} / ${hits.length}`; gotoPage(t.n);
+    for (let i = 0; i < 25; i++) { if (applyHits(t.n, true)) break; await new Promise(r => setTimeout(r, 120)); }
+  }
+  function stepHit(d) { if (!hits.length) return; hi = (hi + d + hits.length) % hits.length; clearHits(); showHit(); }
+  async function runSearch() {
+    const tok = ++sTok; sq = nz(sin.value.trim()); hits = []; hi = -1; clearHits();
+    if (sq.length < 2) { scnt.textContent = ''; return; }
+    scnt.textContent = 'جاري البحث…';
+    let emptyRun = 0;
+    for (let n = 1; n <= N; n++) {
+      if (tok !== sTok) return;
+      const items = await pageItems(n);
+      if (items.length) emptyRun = 0;
+      else if (++emptyRun >= 8) { scnt.textContent = 'الكتاب ده صور ممسوحة، مفيش نص للبحث'; return; }
+      let k = 0; items.forEach(t => { if (t.includes(sq)) hits.push({ n, k: k++ }); });
+      if (hits.length >= 20) break;
+      if (n % 8 === 0) { scnt.textContent = `جاري البحث… (${hits.length})`; await new Promise(r => setTimeout(r)); }
+    }
+    if (hits.length > 20) hits.length = 20;
+    if (tok !== sTok) return;
+    if (!hits.length) { scnt.textContent = 'مفيش نتائج'; return; }
+    const c = curPage(); hi = Math.max(0, hits.findIndex(x => x.n >= c)); showHit();
+  }
+  const runSoon = debounce(runSearch, 350);
+  sin.addEventListener('input', runSoon);
+  sin.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (hits.length) stepHit(e.shiftKey ? -1 : 1); else runSearch(); } });
+  function closeSearch() { sbar.hidden = true; sTok++; sq = ''; hits = []; hi = -1; clearHits(); searchBtn.classList.remove('on'); }
+  const searchBtn = tb('🔍 بحث', () => { if (sbar.hidden) { sbar.hidden = false; searchBtn.classList.add('on'); sin.focus(); sin.select(); } else closeSearch(); });
+
+  let reading = false, readGen = 0, rate = ls.get('mz-rate', 1);
+  const readBtn = tb('🔊 قراءة', () => { if (reading) stopRead(); else readFrom(curPage()); });
+  const rateBtn = tb(`${rate}×`, () => { rate = { 0.8: 1, 1: 1.25, 1.25: 1.5, 1.5: 0.8 }[rate] || 1; ls.set('mz-rate', rate); rateBtn.textContent = `${rate}×`; if (reading) { const p = curPage(); stopRead(); readFrom(p); } }, { 'aria-label': 'سرعة القراءة' });
+  function stopRead() { readGen++; reading = false; try { speechSynthesis.cancel(); } catch { /* ignore */ } readBtn.textContent = '🔊 قراءة'; readBtn.classList.remove('on'); }
+  const chunkText = t => { const out = []; let cur = ''; for (const part of t.split(/(?<=[.!؟?۔،;؛])\s+/)) { if ((cur + ' ' + part).length > 180 && cur) { out.push(cur); cur = part; } else cur = cur ? cur + ' ' + part : part; } if (cur) out.push(cur); return out.flatMap(c => c.length > 220 ? c.match(/.{1,200}(\s|$)/g) : [c]); };
+  const speak = (txt, lang) => new Promise(res => {
+    const u = new SpeechSynthesisUtterance(txt); u.lang = lang; u.rate = rate;
+    const v = speechSynthesis.getVoices().find(x => x.lang?.toLowerCase().startsWith(lang.slice(0, 2))); if (v) u.voice = v;
+    u.onend = u.onerror = () => res();
+    try { speechSynthesis.speak(u); } catch { res(); }
+  });
+  async function readFrom(n) {
+    if (!('speechSynthesis' in window)) { toast('المتصفح ده مش بيدعم القراءة بصوت عالي'); return; }
+    const gen = ++readGen; reading = true; readBtn.textContent = '⏹ إيقاف القراءة'; readBtn.classList.add('on');
+    for (let p = n; p <= N && gen === readGen; p++) {
+      if (p !== n) gotoPage(p, true);
+      const t = (await pageItems_raw(p)); if (!t) continue;
+      const lang = /[\u0600-\u06FF]/.test(t) ? 'ar-SA' : 'en-US';
+      for (const c of chunkText(t)) { if (gen !== readGen) break; await speak(c, lang); }
+    }
+    if (gen === readGen) stopRead();
+  }
+  async function pageItems_raw(n) {
+    let tc = textCache.get(n); if (!tc) { tc = await (await doc.getPage(n)).getTextContent(); textCache.set(n, tc); }
+    return tc.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+  }
+
   tools.append(
     tb('الفهرس', () => { side.hidden = !side.hidden; if (!side.hidden) { layoutSoon(); } }),
     tb('−', () => zoomBy(1 / 1.25), { 'aria-label': 'تصغير' }), zlabel, tb('+', () => zoomBy(1.25), { 'aria-label': 'تكبير' }),
-    tb('عرض الصفحة', () => fitTo('width')), tb('صفحة كاملة', () => fitTo('page')), markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
+    tb('عرض الصفحة', () => fitTo('width')), tb('صفحة كاملة', () => fitTo('page')), searchBtn, readBtn, rateBtn, markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
   const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
 
   pinchZoom(stage, (r, at, to) => { flush(); commitZoom(r, at); if (to) { stage.scrollLeft -= to.x - at.x; stage.scrollTop -= to.y - at.y; } }, () => [0.4 / curF(), 5 / curF()]);
@@ -2318,7 +2423,7 @@ async function pdfViewer(ctx) {
 
   return {
     destroy() {
-      io.disconnect(); ro.disconnect(); cancelAnimationFrame(anim); sharpQ.length = 0; clearPv(); document.removeEventListener('keydown', onKey); stage.removeEventListener('scroll', onScrollUi); clearTimeout(pillT); pill.remove(); patches.forEach((_, k) => dropPatch(k)); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); stage.removeEventListener('touchstart', onTapStart); stage.removeEventListener('touchend', onTapEnd); kit.destroy();
+      io.disconnect(); ro.disconnect(); cancelAnimationFrame(anim); sharpQ.length = 0; clearPv(); document.removeEventListener('keydown', onKey); stage.removeEventListener('scroll', onScrollUi); clearTimeout(pillT); pill.remove(); sbar.remove(); readGen++; try { speechSynthesis.cancel(); } catch { /* ignore */ } patches.forEach((_, k) => dropPatch(k)); stage.removeEventListener('wheel', onWheel); stage.removeEventListener('scroll', onScroll); stage.removeEventListener('touchstart', onTapStart); stage.removeEventListener('touchend', onTapEnd); kit.destroy();
       rendered.forEach(st => { try { st.task?.cancel(); } catch { /* ignore */ } }); rendered.clear();
       try { doc.destroy(); } catch { /* ignore */ }
     }
