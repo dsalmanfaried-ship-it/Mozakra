@@ -1,9 +1,17 @@
 /* Service worker: caches the whole app so it works fully offline. Bump VERSION on every change. */
-const VERSION = 'v1.9.7';
+const VERSION = 'v2.0.0';
 const CACHE = `mozakra-${VERSION}`;
 /* the app itself must be cached or installing fails (and is retried); icons are best effort so a missing one never breaks offline */
 const CORE = ['./', 'index.html'];
-const EXTRA = ['manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const EXTRA = [
+  'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
+  /* libraries are now separate files, loaded when a PDF or Word file opens; cached here so they work offline */
+  'pdf.min.js', 'pdf.worker.min.js', 'mammoth.browser.min.js',
+  /* fonts */
+  'cairo-arabic-400.woff2', 'cairo-latin-400.woff2', 'cairo-arabic-600.woff2', 'cairo-latin-600.woff2',
+  'cairo-arabic-700.woff2', 'cairo-latin-700.woff2', 'reem-kufi-arabic-600.woff2', 'reem-kufi-latin-600.woff2',
+  'aref-ruqaa-arabic-700.woff2', 'aref-ruqaa-latin-700.woff2'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
