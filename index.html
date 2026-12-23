@@ -971,7 +971,10 @@ async function makeThumb(rec, blob) {
     if (rec.kind === 'pdf') {
       if (!(await ensurePdf().catch(() => null))) return;
       pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker();
-      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDF_OPTS }).promise;
+      const turl = URL.createObjectURL(blob);
+      let doc;
+      try { doc = await pdfjsLib.getDocument({ url: turl, ...PDF_OPTS }).promise; }
+      catch (e) { URL.revokeObjectURL(turl); throw e; }
       rec.total = doc.numPages;
       const page = await doc.getPage(1);
       const v0 = page.getViewport({ scale: 1 });
@@ -983,6 +986,7 @@ async function makeThumb(rec, blob) {
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
       rec.thumb = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.78));
       doc.destroy();
+      URL.revokeObjectURL(turl);
     } else if (rec.kind === 'image') {
       const bmp = await createImageBitmap(blob);
       const sc = Math.min(1, 340 / bmp.width);
@@ -1897,7 +1901,10 @@ async function pdfViewer(ctx) {
   const { rec, blob, stage, tools, foot, side } = ctx;
   if (!(await ensurePdf().catch(() => null))) throw new Error('مكتبة عرض الـ PDF ما اتحمّلتش. افتح التطبيق بالنت مرة واحدة وبعدها هيشتغل أوفلاين.');
   pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker();
-  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...PDF_OPTS }).promise;
+  const docUrl = URL.createObjectURL(blob);
+  let doc;
+  try { doc = await pdfjsLib.getDocument({ url: docUrl, ...PDF_OPTS }).promise; }
+  catch (e) { URL.revokeObjectURL(docUrl); throw e; }
   const N = doc.numPages;
   if (rec.total !== N) rec.total = N;
   rec.marks = rec.marks || [];
@@ -2595,7 +2602,7 @@ async function imageViewer(ctx) {
   });
   mountKit(ctx, kit); update(); drawPins();
   ctx.save(1, 1);
-  return { destroy() { kit.destroy(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); URL.revokeObjectURL(url); } };
+  return { destroy() { try { doc.destroy(); } catch { /* ignore */ } URL.revokeObjectURL(docUrl); kit.destroy(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); URL.revokeObjectURL(url); } };
 }
 
 /* ---------- audio and video ---------- */
