@@ -189,6 +189,10 @@ dialog::backdrop{background:rgba(10,14,20,.55)}
 .pdfwrap{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:12px;width:100%;min-width:max-content}
 .pg{position:relative;flex:none;margin-inline:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28);direction:ltr}
 .pg canvas{display:block;width:100%;height:100%}
+/* a page is sized by two variables on the wrapper and its own aspect ratio, so zooming writes 2 styles, not N */
+.pdfwrap{--sw:0;--sh:0;--dar:1.4142;--diw:0.7071}
+.pdfwrap[data-fit="width"] .pg{width:calc(var(--sw)*1px);height:calc(var(--sw)*var(--ar,var(--dar))*1px)}
+.pdfwrap[data-fit="page"] .pg{width:min(calc(var(--sw)*1px),calc(var(--sh)*var(--iw,var(--diw))*1px));height:min(calc(var(--sh)*1px),calc(var(--sw)*var(--ar,var(--dar))*1px))}
 .textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;text-align:initial}
 .textLayer span,.textLayer br{color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
 .textLayer ::selection{background:rgba(37,71,208,.35)}
@@ -1918,21 +1922,49 @@ async function pdfViewer(ctx) {
   sizes[1] = [v1.width, v1.height];
   let mode = rec.fit?.mode || 'width', f = rec.fit?.f || 1;
 
+  /* a phone gets a smaller density and a smaller canvas budget than a laptop */
+  const COARSE = matchMedia('(pointer:coarse)').matches;
+  const DPR_CAP = COARSE ? 2 : 2.25;
+  const PX_BUDGET = COARSE ? 4.5e6 : 6e6; /* one page canvas never allocates more device pixels than this */
+  const PX_TOTAL = COARSE ? 1.0e7 : 1.6e7; /* all the page canvases on screen together stay under this */
+  /* the stage box is measured once per resize, never inside a zoom step */
+  const stageBox = () => {
+    const pad = vw.classList.contains('focus') ? 6 : 24, cw = stage.clientWidth;
+    return { pad, cw, aw: Math.max(120, cw - pad), ah: Math.max(120, stage.clientHeight - pad) };
+  };
+  let M = stageBox();
   const sFor = (n, m, ff) => {
     const [w, hh] = sizes[n] || sizes[1];
-    const pad = vw.classList.contains('focus') ? 6 : 24;
-    const aw = Math.max(120, stage.clientWidth - pad), ah = Math.max(120, stage.clientHeight - pad);
-    return m === 'page' ? Math.min(aw / w, ah / hh) : (aw / w) * ff;
+    return m === 'page' ? Math.min(M.aw / w, M.ah / hh) : (M.aw / w) * ff;
   };
   const effScale = n => sFor(n, mode, f);
-  const curF = () => { const [w] = sizes[1]; return effScale(1) / (Math.max(120, stage.clientWidth - (vw.classList.contains('focus') ? 6 : 24)) / w); };
+  const curF = () => { const [w] = sizes[1]; return effScale(1) / (M.aw / w); };
+  const viewH = () => M.ah + M.pad;
 
   const pgs = [];
   for (let n = 1; n <= N; n++) { const p = h('div', { class: 'pg', dataset: { n } }); pgs[n] = p; wrap.append(p); }
-  function layout() {
+
+  /* page size lives in CSS: two variables on the wrapper plus each page's own aspect ratio.
+     Zooming then costs two style writes instead of N inline sizes followed by N layout reads. */
+  const ars = new Float64Array(N + 1), iws = new Float64Array(N + 1);
+  const tops = new Float64Array(N + 2), hts = new Float64Array(N + 2), wds = new Float64Array(N + 2);
+  let padPx = 12, gapPx = 12;
+  const readBox = () => { const cs = getComputedStyle(wrap); padPx = parseFloat(cs.paddingTop) || 0; gapPx = parseFloat(cs.rowGap || cs.gap) || 0; };
+  const swFor = () => (mode === 'page' ? M.aw : M.aw * f);
+  const contentW = () => Math.max(M.cw, swFor() + padPx * 2);
+  ars[1] = v1.height / v1.width; iws[1] = v1.width / v1.height;
+  wrap.style.setProperty('--dar', String(+ars[1].toFixed(6)));
+  wrap.style.setProperty('--diw', String(+iws[1].toFixed(6)));
+  wrap.dataset.fit = mode === 'page' ? 'page' : 'width';
+  /* every page box straight from the numbers: no offsetTop/offsetHeight reads, so nothing forces a reflow */
+  function buildGeom() {
+    const pageMode = mode === 'page', sw = swFor(), sh = M.ah;
+    let y = padPx;
     for (let n = 1; n <= N; n++) {
-      const [w, hh] = sizes[n] || sizes[1], s = effScale(n);
-      pgs[n].style.width = Math.floor(w * s) + 'px'; pgs[n].style.height = Math.floor(hh * s) + 'px';
+      const ar = ars[n] || ars[1], iw = iws[n] || iws[1];
+      const w = pageMode ? Math.min(sw, sh * iw) : sw;
+      const hh = pageMode ? Math.min(sh, sw * ar) : sw * ar;
+      wds[n] = w; hts[n] = hh; tops[n] = y; y += hh + gapPx;
     }
   }
 
@@ -1951,7 +1983,9 @@ async function pdfViewer(ctx) {
     const x0 = Math.max(0, sr.left - m - pr.left), y0 = Math.max(0, sr.top - m - pr.top);
     const x1 = Math.min(pr.width, sr.right + m - pr.left), y1 = Math.min(pr.height, sr.bottom + m - pr.top);
     if (x1 - x0 < 8 || y1 - y0 < 8) { dropPatch(n); return; }
-    let dx = st.want; while (dx > 1 && (x1 - x0) * (y1 - y0) * dx * dx > 5e6) dx -= 0.25;
+    let dx = st.want;
+    const pbudget = Math.min(2e6, PX_BUDGET);
+    while (dx > 1 && (x1 - x0) * (y1 - y0) * dx * dx > pbudget) dx -= 0.25;
     if (dx <= st.dpr + 0.05) { dropPatch(n); return; }
     const old = patches.get(n); try { old?.task?.cancel(); } catch { /* ignore */ }
     const mineP = { task: null, canvas: null }; patches.set(n, mineP);
@@ -1967,8 +2001,17 @@ async function pdfViewer(ctx) {
     } catch (e) { if (patches.get(n) === mineP && e?.name !== 'RenderingCancelledException') patches.delete(n); }
   }
   const patchSoon = debounce(() => vis.forEach(sharpPatch), 160);
+  /* after a zoom settles: cancel renders that belong to an older scale, then redraw what is on screen once */
+  const settle = debounce(() => {
+    if (vw.hidden) return;
+    if (wrap.style.transform) { settle(); return; } /* still animating: wait for the commit */
+    rendered.forEach((st, n) => { if (st.key.split('@')[0] !== String(Math.round(effScale(n) * 1000))) { try { st.task?.cancel(); } catch { /* ignore */ } } });
+    vis.forEach(queue);
+    patchSoon();
+  }, 220);
+  const saveFit = debounce(() => { DB.put('files', rec).catch(() => { /* ignore */ }); }, 700);
   async function render(n) {
-    const p = pgs[n], want = Math.min(clamp(window.devicePixelRatio || 1, 1.25, 2.5), 2);
+    const p = pgs[n], want = Math.min(clamp(window.devicePixelRatio || 1, 1.25, 2.5), DPR_CAP);
     const key = Math.round(effScale(n) * 1000) + '@' + want;
     const old = rendered.get(n);
     if (old && old.key === key) return;
@@ -1979,18 +2022,33 @@ async function pdfViewer(ctx) {
       const page = await doc.getPage(n);
       if (rendered.get(n) !== mine) return;
       const v0 = page.getViewport({ scale: 1 });
-      if (!sizes[n] || sizes[n][0] !== v0.width || sizes[n][1] !== v0.height) sizes[n] = [v0.width, v0.height];
-      const vp = page.getViewport({ scale: effScale(n) });
-      p.style.width = Math.floor(vp.width) + 'px'; p.style.height = Math.floor(vp.height) + 'px';
+      if (!sizes[n] || sizes[n][0] !== v0.width || sizes[n][1] !== v0.height) {
+        const before = tops[n];
+        sizes[n] = [v0.width, v0.height];
+        if (n > 1) {
+          ars[n] = v0.height / v0.width; iws[n] = v0.width / v0.height;
+          p.style.setProperty('--ar', String(+ars[n].toFixed(6))); p.style.setProperty('--iw', String(+iws[n].toFixed(6)));
+        }
+        buildGeom();
+        if (stage.scrollTop > before) stage.scrollTop += tops[n] - before; /* the real size was not the guessed one */
+      }
+      const vp = page.getViewport({ scale: effScale(n) }); /* CSS-space size: text layer, dots and patches use this */
+      /* the more pages are on screen, the smaller each one's canvas may be */
+      const budget = Math.min(PX_BUDGET, Math.max(1.2e6, PX_TOTAL / Math.max(1, vis.size)));
+      /* keep the canvas inside that budget: drop density first, then render below CSS size and let CSS stretch it */
       let dpr = want;
-      while (dpr > 1 && vp.width * vp.height * dpr * dpr > 6e6) dpr -= 0.25;
-      Object.assign(mine, { page, vp, dpr, want });
+      while (dpr > 1 && vp.width * vp.height * dpr * dpr > budget) dpr -= 0.25;
+      let rs = 1;
+      const pxAll = vp.width * vp.height * dpr * dpr;
+      if (pxAll > budget) rs = Math.sqrt(budget / pxAll);
+      const vpr = rs === 1 ? vp : page.getViewport({ scale: vp.scale * rs });
+      Object.assign(mine, { page, vp, dpr, want, rs });
       /* big pages: a quick lower-density pass first, then the sharp pass in the background */
-      const heavy = vp.width * vp.height * dpr * dpr > 2.2e6, d1 = heavy ? Math.max(1, dpr * 0.55) : dpr;
+      const heavy = pxAll > 2.2e6, d1 = heavy ? Math.max(0.5, dpr * 0.55) : dpr;
       const paint = async dx => {
         const cv = document.createElement('canvas');
-        cv.width = Math.floor(vp.width * dx); cv.height = Math.floor(vp.height * dx);
-        mine.task = page.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vp, transform: dx !== 1 ? [dx, 0, 0, dx, 0, 0] : undefined });
+        cv.width = Math.max(1, Math.floor(vpr.width * dx)); cv.height = Math.max(1, Math.floor(vpr.height * dx));
+        mine.task = page.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: vpr, transform: dx !== 1 ? [dx, 0, 0, dx, 0, 0] : undefined });
         await mine.task.promise; return cv;
       };
       const hadCanvas = !!p.querySelector('canvas'), oldTl = p.querySelector('.textLayer.ok');
@@ -2008,6 +2066,7 @@ async function pdfViewer(ctx) {
       if (rendered.get(n) !== mine) return;
       const tc = await page.getTextContent();
       if (rendered.get(n) !== mine) return;
+      tl.style.setProperty('--scale-factor', vp.scale); /* a zoom may have moved it while we waited for the text */
       pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] }).promise.then(() => { tl.classList.add('ok'); applyHits(n); }).catch(() => {});
     } catch (e) {
       if (e?.name !== 'RenderingCancelledException' && rendered.get(n) === mine) rendered.delete(n);
@@ -2038,7 +2097,10 @@ async function pdfViewer(ctx) {
   function release(n) {
     const st = rendered.get(n);
     try { st?.task?.cancel(); } catch { /* ignore */ }
-    dropPatch(n); rendered.delete(n); pgs[n].replaceChildren();
+    dropPatch(n); rendered.delete(n);
+    const p = pgs[n];
+    p.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; }); /* hand the pixels back now, not at the next GC */
+    p.replaceChildren();
   }
   const io = new IntersectionObserver(es => {
     for (const e of es) {
@@ -2049,12 +2111,12 @@ async function pdfViewer(ctx) {
 
   const pageAt = y => {
     let lo = 1, hi = N;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pgs[m].offsetTop <= y) lo = m; else hi = m - 1; }
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tops[m] <= y) lo = m; else hi = m - 1; }
     return lo;
   };
-  const curPage = () => pageAt(stage.scrollTop + stage.clientHeight * 0.25);
+  const curPage = () => pageAt(stage.scrollTop + viewH() * 0.25);
   const gotoPage = (n, smooth) => {
-    n = clamp(Math.round(n) || 1, 1, N); const top = Math.max(0, pgs[n].offsetTop - 8);
+    n = clamp(Math.round(n) || 1, 1, N); const top = Math.max(0, tops[n] - 8);
     if (smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches) stage.scrollTo({ top, behavior: 'smooth' }); else stage.scrollTop = top;
   };
 
@@ -2267,7 +2329,7 @@ async function pdfViewer(ctx) {
       return { el: pg, anchor: { p: +pg.dataset.n, x: r4(clamp((cx - r.left) / r.width, 0.01, 0.99)), y: r4(clamp((cy - r.top) / r.height, 0.01, 0.99)) } };
     },
     selection: () => { const m = selMemo; selMemo = null; return m && Date.now() - m.t < 20000 ? { p: m.p, x: m.x, y: m.y, q: m.q } : null; },
-    jump: n => { const pg = pgs[n.p]; stage.scrollTop = Math.max(0, pg.offsetTop + n.y * pg.offsetHeight - stage.clientHeight * 0.35); setTimeout(() => flashPin(n), 300); },
+    jump: n => { stage.scrollTop = Math.max(0, tops[n.p] + n.y * hts[n.p] - viewH() * 0.35); setTimeout(() => flashPin(n), 300); },
     destroy: () => document.removeEventListener('selectionchange', onSel)
   });
   const ntTab = h('button', { type: 'button', role: 'tab', 'aria-selected': 'false' }, 'ملحوظاتي');
@@ -2327,26 +2389,37 @@ async function pdfViewer(ctx) {
   const zlabel = h('span', { class: 'tval', title: 'اضغط لعرض الصفحة بعرض الشاشة' }, '100%');
   zlabel.style.cursor = 'pointer'; zlabel.addEventListener('click', () => fitTo('width'));
   const updZ = () => { zlabel.textContent = Math.round(curF() * 100) + '%'; };
-  function setZoom(newMode, newF, anchor) {
-    const n = curPage(), pg = pgs[n], frac = (stage.scrollTop - pg.offsetTop) / Math.max(1, pg.offsetHeight);
-    let keep = null;
-    if (anchor) {
-      const r0 = stage.getBoundingClientRect(), cw = stage.clientWidth;
-      const ax = anchor.x - r0.left, ay = anchor.y - r0.top, y = stage.scrollTop + ay;
-      const m = pageAt(y), pm = pgs[m], rtl = getComputedStyle(stage).direction === 'rtl';
-      const sl = rtl ? stage.scrollLeft + (stage.scrollWidth - cw) : stage.scrollLeft;
-      keep = { m, ax, ay, rtl, cw, fy: (y - pm.offsetTop) / Math.max(1, pm.offsetHeight), w0: Math.max(1, pm.offsetWidth), dx: sl + ax - stage.scrollWidth / 2 };
+  /* where the reader is now, as page + fraction, from the computed geometry */
+  function anchorNow() { const n = curPage(); return { n, frac: (stage.scrollTop - tops[n]) / Math.max(1, hts[n]), ay: 0 }; }
+  function anchorAt(pt) {
+    const r0 = stage.getBoundingClientRect();
+    const ax = pt.x - r0.left, ay = pt.y - r0.top, y = stage.scrollTop + ay, m = pageAt(y);
+    const rtl = getComputedStyle(stage).direction === 'rtl';
+    const sl = rtl ? stage.scrollLeft + (stage.scrollWidth - M.cw) : stage.scrollLeft;
+    return { n: m, frac: (y - tops[m]) / Math.max(1, hts[m]), ay, ax, rtl, dx: sl + ax - contentW() / 2, w0: wds[m] };
+  }
+  /* apply the mode and factor: two style writes and one scroll write, no per-page layout reads */
+  function applyScale(a) {
+    const an = a || anchorNow();
+    buildGeom();
+    wrap.dataset.fit = mode === 'page' ? 'page' : 'width';
+    wrap.style.setProperty('--sw', swFor().toFixed(2));
+    wrap.style.setProperty('--sh', M.ah.toFixed(2));
+    stage.scrollTop = Math.max(0, tops[an.n] + an.frac * hts[an.n] - (an.ay || 0));
+    if (an.dx != null) {
+      const k = wds[an.n] / Math.max(1, an.w0), cw2 = contentW();
+      const sl = cw2 / 2 + an.dx * k - an.ax;
+      stage.scrollLeft = an.rtl ? sl - (cw2 - M.cw) : sl;
     }
+    /* the text layer is positioned in %, so it only needs its scale variable refreshed */
+    vis.forEach(n => { const tl = pgs[n]?.querySelector('.textLayer'); if (tl) tl.style.setProperty('--scale-factor', effScale(n)); });
+    updZ(); settle(); saveFit();
+  }
+  function setZoom(newMode, newF, anchor) {
+    const keep = anchor ? anchorAt(anchor) : anchorNow();
     mode = newMode; f = clamp(newF, 0.4, 5);
-    rec.fit = { mode, f }; layout();
-    if (keep) {
-      const pm = pgs[keep.m], k = pm.offsetWidth / keep.w0, sw = stage.scrollWidth;
-      stage.scrollTop = pm.offsetTop + keep.fy * pm.offsetHeight - keep.ay;
-      const sl = sw / 2 + keep.dx * k - keep.ax;
-      stage.scrollLeft = keep.rtl ? sl - (sw - keep.cw) : sl;
-    } else stage.scrollTop = pgs[n].offsetTop + frac * pgs[n].offsetHeight;
-    vis.forEach(queue); updZ();
-    DB.put('files', rec).catch(() => {});
+    rec.fit = { mode, f };
+    applyScale(keep);
   }
   const centerPt = () => { const r = stage.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   const commitZoom = (r, a) => setZoom('custom', curF() * r, a || centerPt());
@@ -2468,7 +2541,7 @@ async function pdfViewer(ctx) {
     tb('الفهرس', () => { side.hidden = !side.hidden; if (!side.hidden) { layoutSoon(); } }),
     tb('−', () => zoomBy(1 / 1.25), { 'aria-label': 'تصغير' }), zlabel, tb('+', () => zoomBy(1.25), { 'aria-label': 'تكبير' }),
     tb('عرض الصفحة', () => fitTo('width')), tb('صفحة كاملة', () => fitTo('page')), searchBtn, readBtn, rateBtn, markBtn, noteBtn, solveBtn, shadeBtn, undoBtn, clearBtn);
-  const layoutSoon = debounce(() => { layout(); vis.forEach(queue); }, 60);
+  const layoutSoon = debounce(() => { M = stageBox(); readBox(); applyScale(); }, 60);
 
   pinchZoom(stage, (r, at, to) => { flush(); commitZoom(r, at); if (to) { stage.scrollLeft -= to.x - at.x; stage.scrollTop -= to.y - at.y; } }, () => [0.4 / curF(), 5 / curF()]);
   let wheelAcc = 1, wheelAt = null, wheelRaf = 0;
@@ -2534,10 +2607,10 @@ async function pdfViewer(ctx) {
     });
   };
   stage.addEventListener('scroll', onScroll, { passive: true });
-  const ro = new ResizeObserver(debounce(() => { if (!vw.hidden) { setZoom(mode, f); } }, 150));
+  const ro = new ResizeObserver(debounce(() => { if (!vw.hidden) { M = stageBox(); readBox(); applyScale(); } }, 150));
   ro.observe(stage);
 
-  layout(); updZ(); syncMark(); updAns();
+  readBox(); buildGeom(); applyScale(anchorNow()); syncMark(); updAns();
   pgs.slice(1).forEach(p => io.observe(p));
   requestAnimationFrame(() => { gotoPage(rec.pos || 1); onScroll(); });
 
@@ -2557,6 +2630,7 @@ async function imageViewer(ctx) {
   const img = h('img', { src: url, alt: rec.name, draggable: 'false' });
   await img.decode().catch(() => {});
   let f = 1, rot = 0, kit = null;
+  let stage0 = { w: stage.clientWidth, h: stage.clientHeight }; /* measured on resize, not on every zoom step */
   const pins = h('div', { class: 'imgpins' });
   const box = h('div', { class: 'imgbox' }, img, pins);
   stage.classList.add('imgstage'); stage.append(box);
@@ -2565,7 +2639,7 @@ async function imageViewer(ctx) {
   function update() {
     const w = img.naturalWidth || 800, hh = img.naturalHeight || 600;
     const rw = rot % 180 ? hh : w, rh = rot % 180 ? w : hh;
-    const base = Math.min((stage.clientWidth - 16) / rw, (stage.clientHeight - 16) / rh);
+    const base = Math.min((stage0.w - 16) / rw, (stage0.h - 16) / rh);
     const s = base * f;
     box.style.width = Math.floor(rw * s) + 'px'; box.style.height = Math.floor(rh * s) + 'px';
     img.style.width = Math.floor(w * s) + 'px'; img.style.height = Math.floor(hh * s) + 'px';
@@ -2577,9 +2651,19 @@ async function imageViewer(ctx) {
   tools.append(tb('−', () => zoom(1 / 1.25), { 'aria-label': 'تصغير' }), zl, tb('+', () => zoom(1.25), { 'aria-label': 'تكبير' }),
     tb('ملاءمة', () => { f = 1; update(); }), tb('تدوير', () => { rot = (rot + 90) % 360; update(); }));
   pinchZoom(stage, zoom);
-  const onWheel = e => { if (e.ctrlKey) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.01)); } };
+  /* ctrl+wheel: preview the scale on the compositor, then resize the image once when the wheel stops */
+  let wk = 1, wraf = 0, wt = 0;
+  const wcommit = () => { const k = wk; wk = 1; box.style.transform = ''; box.style.willChange = ''; if (Math.abs(k - 1) > 0.001) { f = clamp(f * k, 0.3, 8); update(); } };
+  const onWheel = e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    wk = clamp(wk * Math.exp(-e.deltaY * 0.01), 0.3 / f, 8 / f);
+    box.style.willChange = 'transform';
+    if (!wraf) wraf = requestAnimationFrame(() => { wraf = 0; box.style.transform = `scale(${wk})`; });
+    clearTimeout(wt); wt = setTimeout(wcommit, 140);
+  };
   stage.addEventListener('wheel', onWheel, { passive: false });
-  const ro = new ResizeObserver(update); ro.observe(stage);
+  const ro = new ResizeObserver(() => { stage0 = { w: stage.clientWidth, h: stage.clientHeight }; update(); }); ro.observe(stage);
 
   /* notes: the spot is stored relative to the picture itself, so it survives zoom and rotation */
   const placer = makePlacer(stage, () => kit.addBtn, 'اضغط على المكان اللي عايز تحط فيه الملحوظة في الصورة.');
@@ -2602,7 +2686,7 @@ async function imageViewer(ctx) {
   });
   mountKit(ctx, kit); update(); drawPins();
   ctx.save(1, 1);
-  return { destroy() { try { doc.destroy(); } catch { /* ignore */ } URL.revokeObjectURL(docUrl); kit.destroy(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); URL.revokeObjectURL(url); } };
+  return { destroy() { clearTimeout(wt); if (wraf) cancelAnimationFrame(wraf); kit.destroy(); ro.disconnect(); stage.removeEventListener('wheel', onWheel); URL.revokeObjectURL(url); } };
 }
 
 /* ---------- audio and video ---------- */
