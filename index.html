@@ -384,6 +384,7 @@ dialog[open]{animation:dlgIn .22s ease}
 
 /* ===== dictation: mic button inside every text field ===== */
 .micwrap{position:relative;display:block;width:100%}
+.micwrap>.inp,.micwrap>input,.micwrap>textarea{padding-inline-end:44px}
 .micwrap>input,.micwrap>textarea{padding-inline-end:46px!important}
 .micwrap.srch>input{padding-inline-end:78px!important}
 .mic{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
@@ -551,6 +552,20 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
 .selbar .btn{white-space:nowrap;padding:8px 12px}
 .selbar .btn[disabled]{opacity:.45;cursor:default}
 body.selmode #app main{padding-block-end:96px}
+
+/* ---------- book maker ---------- */
+.bmk{display:flex;flex-direction:column;gap:12px}
+.bmk-btns{display:flex;gap:8px;flex-wrap:wrap}
+.bmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:38vh;overflow:auto;padding:2px}
+.bmk-it{margin:0;position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface2)}
+.bmk-it img{width:100%;height:108px;object-fit:cover;display:block}
+.bmk-pg{position:absolute;inset-block-start:4px;inset-inline-start:4px;width:44px;height:24px;padding:0 4px;text-align:center;font-size:.75rem;font-weight:700;border:1px solid rgba(255,255,255,.7);border-radius:6px;background:rgba(255,255,255,.94);color:#1b2430}
+.bmk-pg::placeholder{color:#7b8794;font-weight:600}
+.bmk-pg.ai{border-color:#e0a33a;background:#fff4e0;color:#8a5a00}
+.bmk-pg.seq{border-color:#4f7fd0;background:#e8f0ff;color:#1d3f7a}
+.bmk-n{position:absolute;inset-block-start:4px;inset-inline-end:4px;background:rgba(0,0,0,.66);color:#fff;font-size:.7rem;padding:1px 7px;border-radius:999px}
+.bmk-acts{display:flex;justify-content:space-between;gap:2px;padding:4px}
+.bmk-acts .ib{width:22px;height:22px;min-width:0;padding:0;font-size:.72rem;line-height:1;border-radius:6px}
 
 /* ---------- tighter phone layout: title on its own line, controls under it, shorter top bar ---------- */
 .ghead h2{min-width:0}
@@ -745,7 +760,7 @@ async function prepareOfflineDictation() {
   const lang = dictLang(), st = await localSpeechState(lang);
   if (st === null) toast('المتصفح ده مبيدعمش الإملاء على الجهاز نفسه، فالإملاء هيحتاج إنترنت. التسجيل الصوتي بيشتغل بدون نت عادي.');
   else if (st === 'available') toast('الإملاء بدون نت جاهز للغة دي ✓', true);
-  else if (st === 'unavailable') toast('اللغة دي مش متاحة على الجهاز في متصفحك.');
+  else if (st === 'unavailable') toast('الحزمة الأوفلاين للغة دي مش موجودة على جهازك — بس الإملاء بالنت شغال عادي، أو استخدم مايك الكيبورد بتاعك.');
   else if (!navigator.onLine) toast('اتصل بالإنترنت مرة واحدة عشان تتنزّل حزمة اللغة.');
   else {
     toast('بنزّل حزمة اللغة… استنى شوية');
@@ -1044,7 +1059,7 @@ function card(f, i = 0, showSubj = true) {
   return h('article', { class: 'card sj' + (fin ? ' fin' : '') + (picking ? ' pick' : '') + (picked ? ' on' : ''), 'data-id': f.id, style: hueStyle(s) + ';--i:' + Math.min(i, 10) },
     picking ? h('span', { class: 'tick', 'aria-hidden': 'true' }, picked ? '✓' : '') : null,
     h('button', { class: 'cover', type: 'button', 'aria-label': (picking ? 'تحديد ' : 'فتح ') + f.name, onclick: () => picking ? togglePick(f.id) : openFile(f.id) },
-      url ? h('img', { src: url, alt: '', loading: 'lazy' }) : h('span', { class: 'gen' }, h('b', {}, f.name), h('span', {}, KIND_LABEL[f.kind]))),
+      url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'gen' }, h('b', {}, f.name), h('span', {}, KIND_LABEL[f.kind]))),
     badge ? h('span', { class: 'badge ' + badge[0] }, badge[1]) : null,
     h('div', { class: 'cbody' },
       h('h3', { title: f.name }, f.name),
@@ -1061,6 +1076,22 @@ function svgEl(inner) { const w = document.createElement('span'); w.innerHTML = 
 const starSvg = () => svgEl('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z"/>');
 const dotsSvg = () => svgEl('<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>');
 
+/* paint the first screen of cards at once, then the rest while the phone is idle */
+let gridToken = 0;
+function paintCards(grid, list, showSubj) {
+  const token = ++gridToken;
+  grid.replaceChildren();
+  let i = 0;
+  const step = () => {
+    if (token !== gridToken) return;
+    const frag = document.createDocumentFragment();
+    const end = Math.min(list.length, i + 60);
+    for (; i < end; i++) frag.append(card(list[i], i, showSubj));
+    grid.append(frag);
+    if (i < list.length) (window.requestIdleCallback || (f => setTimeout(f, 1)))(step);
+  };
+  step();
+}
 const fileCount = n => n === 1 ? 'ملف' : n === 2 ? 'ملفين' : n <= 10 ? n + ' ملفات' : n + ' ملف';
 function renderGrid(anim) {
   const list = sortedFiltered();
@@ -1077,6 +1108,7 @@ function renderGrid(anim) {
     home ? h('div', { class: 'seg', role: 'group', 'aria-label': 'طريقة العرض' }, [['shelves', 'رفوف'], ['grid', 'شبكة']].map(([id, l]) =>
       h('button', { type: 'button', 'aria-pressed': String(S.layout === id), onclick: () => { S.layout = id; ls.set('mz-layout', id); renderGrid(true); } }, l))) : null,
     !shelves ? h('button', { class: 'btn', type: 'button', 'aria-pressed': String(S.density === 'dense'), title: 'حجم الكروت', onclick: () => { S.density = S.density === 'dense' ? 'cozy' : 'dense'; ls.set('mz-density', S.density); renderGrid(true); } }, S.density === 'dense' ? 'عرض مضغوط' : 'عرض مريح') : null,
+    h('button', { class: 'btn', type: 'button', title: 'صنع كتاب من صور', 'aria-label': 'صنع كتاب من صور', onclick: () => bookMaker() }, '📷'),
     list.length > 1 ? h('button', { class: 'btn' + (SEL ? ' primary' : ''), type: 'button', onclick: () => SEL ? endSel() : startSel() }, SEL ? 'إلغاء التحديد' : 'تحديد') : null,
     custom ? h('button', { class: 'btn', type: 'button', onclick: deleteSubject }, 'حذف هذه المادة') : null].filter(Boolean));
   if (!list.length) { grid.replaceChildren(h('p', { class: 'muted' }, S.q ? 'مفيش ملفات بالاسم ده.' : 'لا توجد ملفات هنا بعد. اضغط «إضافة ملفات».')); return; }
@@ -1088,7 +1120,7 @@ function renderGrid(anim) {
           h('button', { class: 'btn', type: 'button', onclick: () => { S.view = sj.id; renderAll(true); } }, 'عرض الكل')),
         h('div', { class: 'rail' }, fs.map((f, i) => card(f, i, false))));
     }).filter(Boolean));
-  } else grid.replaceChildren(...list.map((f, i) => card(f, i, S.view === 'all' || S.view === 'fav')));
+  } else paintCards(grid, list, S.view === 'all' || S.view === 'fav');
 }
 
 function renderEmpty() {
@@ -1099,7 +1131,9 @@ function renderEmpty() {
     h('p', {}, 'اسحب الكتب والملازم هنا أو اختار المادة وارفع ملفاتها. بعد كده كل ملف يفتح في عارض مناسب له، وبيفتكر آخر صفحة وصلت لها.'),
     h('div', { class: 'tiles' }, allSubjects().filter(s => s.id !== 'other').map(s =>
       h('button', { class: 'tile sj', type: 'button', style: hueStyle(s), onclick: () => pickFiles(s.id) }, s.name)).map((t, i) => { t.style.setProperty('--n', i); return t; })),
-    h('button', { class: 'btn primary', type: 'button', onclick: () => pickFiles() }, '+ إضافة ملفات'));
+    h('div', { class: 'bmk-btns' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => pickFiles() }, '+ إضافة ملفات'),
+      h('button', { class: 'btn', type: 'button', onclick: () => bookMaker() }, '📷 صنع كتاب من صور')));
 }
 
 function renderResume() {
@@ -2678,6 +2712,359 @@ async function showStorage() {
     const e = await navigator.storage.estimate();
     el.textContent = `المساحة المستخدمة: ${fmtSize(e.usage || 0)}`;
   } catch { el.textContent = ''; }
+}
+
+/* ---------- reading the printed page number from a photo (on-device OCR, no internet) ---------- */
+/* ---------- reading the printed page number from a photo (on-device OCR, no internet) ---------- */
+let tessWorkerP = null;
+async function ensureTess() {
+  if (typeof Tesseract === 'undefined') await loadScript('tesseract.min.js');
+  if (!tessWorkerP) {
+    tessWorkerP = Tesseract.createWorker('eng', 1, {
+      workerPath: 'tesseract-worker.min.js',
+      corePath: 'tesseract-core-simd-lstm.wasm.js',
+      langPath: '.',
+      logger: () => {}
+    }).then(async w => {
+      await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '0123456789' });
+      return w;
+    }).catch(e => { tessWorkerP = null; throw e; });
+  }
+  return tessWorkerP;
+}
+
+/* where a printed page number usually sits: centre, left and right of the bottom and top margins */
+const OCR_SPOTS = [
+  [0.33, 0.90, 0.34, 0.10], [0.00, 0.90, 0.34, 0.10], [0.66, 0.90, 0.34, 0.10],
+  [0.33, 0.00, 0.34, 0.10], [0.00, 0.00, 0.34, 0.10], [0.66, 0.00, 0.34, 0.10]
+];
+
+function cropRegion(img, spot, rot) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const sx = Math.round(spot[0] * W), sy = Math.round(spot[1] * H);
+  const sw = Math.max(8, Math.round(spot[2] * W)), sh = Math.max(8, Math.round(spot[3] * H));
+  const up = Math.max(0.5, Math.min(3, 900 / sw));
+  const w = Math.max(8, Math.round(sw * up)), h = Math.max(8, Math.round(sh * up));
+  const c = document.createElement('canvas');
+  if (rot) {
+    c.width = Math.round(Math.abs(w * Math.cos(rot)) + Math.abs(h * Math.sin(rot)));
+    c.height = Math.round(Math.abs(w * Math.sin(rot)) + Math.abs(h * Math.cos(rot)));
+  } else {
+    c.width = w; c.height = h;
+  }
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.translate(c.width / 2, c.height / 2);
+  if (rot) g.rotate(rot);
+  g.drawImage(img, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+  return c;
+}
+
+/* phone photos have shadows and uneven light; this evens the background out and then binarises */
+function flattenCanvas(c) {
+  const g = c.getContext('2d');
+  const w = c.width, h = c.height;
+  const src = g.getImageData(0, 0, w, h);
+  const px = src.data;
+  const gray = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) gray[j] = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+  const bw = Math.max(1, Math.round(w / 16)), bh = Math.max(1, Math.round(h / 16));
+  const small = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) {
+    const y0 = Math.floor(y * h / bh), y1 = Math.max(y0 + 1, Math.floor((y + 1) * h / bh));
+    for (let x = 0; x < bw; x++) {
+      const x0 = Math.floor(x * w / bw), x1 = Math.max(x0 + 1, Math.floor((x + 1) * w / bw));
+      let s = 0, n = 0;
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { s += gray[yy * w + xx]; n++; }
+      small[y * bw + x] = s / Math.max(1, n);
+    }
+  }
+  const hist = new Array(256).fill(0);
+  for (let y = 0; y < h; y++) {
+    const by = Math.min(bh - 1, Math.floor(y * bh / h));
+    for (let x = 0; x < w; x++) {
+      const bx = Math.min(bw - 1, Math.floor(x * bw / w));
+      const bg = Math.max(1, small[by * bw + bx]);
+      const v = Math.max(0, Math.min(255, gray[y * w + x] * 255 / bg));
+      gray[y * w + x] = v;
+      hist[Math.round(v)]++;
+    }
+  }
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  const total = w * h;
+  let sumB = 0, wB = 0, best = -1, thr = 128;
+  for (let i = 0; i < 256; i++) {
+    wB += hist[i];
+    if (!wB) continue;
+    const wF = total - wB;
+    if (!wF) break;
+    sumB += i * hist[i];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; thr = i; }
+  }
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    const b = gray[j] > thr ? 255 : 0;
+    px[i] = px[i + 1] = px[i + 2] = b;
+  }
+  g.putImageData(src, 0, 0);
+  return c;
+}
+
+/* only accept a region that is nothing but a short number: that is what a printed page number looks like */
+function strictNum(text, conf, minConf) {
+  if (!(conf >= minConf)) return null;
+  const t = String(text || '').replace(/\s+/g, '');
+  if (!/^[0-9]{1,4}$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 && n < 3000 ? n : null;
+}
+
+async function readPageNumbers(btn, items, draw, fillSeq) {
+  if (!items.length) { toast('ضيف صور الأول'); return; }
+  btn.disabled = true;
+  const label = btn.textContent;
+  try {
+    btn.textContent = 'بحمّل قارئ الأرقام…';
+    await new Promise(r => setTimeout(r, 30));
+    const w = await ensureTess();
+    let got = 0;
+    for (let i = 0; i < items.length; i++) {
+      btn.textContent = 'بقرا صفحة ' + (i + 1) + ' من ' + items.length;
+      const it = items[i];
+      try {
+        const img = new Image();
+        img.src = it.url;
+        await img.decode();
+        let found = null;
+        for (const spot of OCR_SPOTS) {
+          const r = await w.recognize(cropRegion(img, spot, 0));
+          found = strictNum(r.data.text, r.data.confidence, 60);
+          if (found) break;
+        }
+        if (!found) {
+          for (const spot of OCR_SPOTS) {
+            const r = await w.recognize(flattenCanvas(cropRegion(img, spot, 0)));
+            found = strictNum(r.data.text, r.data.confidence, 72);
+            if (found) break;
+          }
+        }
+        if (!found) {
+          for (const rot of [-0.05, 0.05]) {
+            const r = await w.recognize(cropRegion(img, OCR_SPOTS[0], rot));
+            found = strictNum(r.data.text, r.data.confidence, 65);
+            if (found) break;
+          }
+        }
+        if (found) { it.pg = String(found); it.ai = true; it.seq = false; got++; }
+      } catch { /* one bad photo should not stop the rest */ }
+      draw();
+    }
+    const filled = fillSeq ? fillSeq() : 0;
+    draw();
+    const missing = items.filter(it => !it.pg).length;
+    const bits = [];
+    if (got) bits.push('قريت ' + got + ' رقم');
+    if (filled) bits.push('كمّلت ' + filled + ' من الترتيب');
+    if (missing) bits.push('فاضل ' + missing + ' صفحة تكتب رقمها');
+    toast(bits.length ? bits.join(' · ') + '. راجع الأرقام البرتقالي.' : 'مقدرتش أقرا أرقام. اكتبهم بإيدك.', true);
+  } catch (e) {
+    toast('قارئ الأرقام مش متاح دلوقتي: ' + (e && e.message ? e.message : 'خطأ'));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+/* ---------- book maker: photos of a book -> one PDF inside the library ---------- */
+function buildPdfBlob(pages, pageW = 595.28, pageH = 841.89) {
+  const enc = new TextEncoder();
+  const parts = []; let len = 0;
+  const put = v => { const u8 = typeof v === 'string' ? enc.encode(v) : v; parts.push(u8); len += u8.length; };
+  const f = n => (Math.round(n * 100) / 100).toString();
+  const N = pages.length, total = 2 + N * 3, offsets = new Array(total + 1);
+  const writeObj = (n, dict, stream) => {
+    offsets[n] = len;
+    if (!stream) { put(n + ' 0 obj\n' + dict + '\nendobj\n'); return; }
+    put(n + ' 0 obj\n' + dict + '\nstream\n'); put(stream); put('\nendstream\nendobj\n');
+  };
+  put('%PDF-1.4\n');
+  writeObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  writeObj(2, '<< /Type /Pages /Kids [' + pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ') + '] /Count ' + N + ' >>');
+  pages.forEach((pg, i) => {
+    const base = 3 + i * 3;
+    const sc = Math.min(pageW / pg.w, pageH / pg.h);
+    const w = pg.w * sc, h = pg.h * sc, x = (pageW - w) / 2, y = (pageH - h) / 2;
+    writeObj(base, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + f(pageW) + ' ' + f(pageH) + '] /Resources << /XObject << /Im0 ' + (base + 2) + ' 0 R >> >> /Contents ' + (base + 1) + ' 0 R >>');
+    const content = 'q\n' + f(w) + ' 0 0 ' + f(h) + ' ' + f(x) + ' ' + f(y) + ' cm\n/Im0 Do\nQ\n';
+    const cb = enc.encode(content);
+    writeObj(base + 1, '<< /Length ' + cb.length + ' >>', cb);
+    writeObj(base + 2, '<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.bytes.length + ' >>', pg.bytes);
+  });
+  const xref = len;
+  let t = 'xref\n0 ' + (total + 1) + '\n0000000000 65535 f \n';
+  for (let i = 1; i <= total; i++) t += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  put(t);
+  put('trailer\n<< /Size ' + (total + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+async function loadBitmap(blob) {
+  if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch { /* fall back below */ } }
+  return await new Promise((res, rej) => {
+    const im = new Image(), u = URL.createObjectURL(blob);
+    im.onload = () => { res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('الصيغة دي مش مدعومة')); };
+    im.src = u;
+  });
+}
+
+async function photoToJpeg(blob, maxSide, quality, rot) {
+  const bmp = await loadBitmap(blob);
+  const swap = rot % 180 !== 0;
+  const nw = swap ? bmp.height : bmp.width, nh = swap ? bmp.width : bmp.height;
+  const sc = Math.min(1, maxSide / Math.max(nw, nh));
+  const cw = Math.max(1, Math.round(nw * sc)), ch = Math.max(1, Math.round(nh * sc));
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+  g.translate(cw / 2, ch / 2); g.rotate(rot * Math.PI / 180);
+  g.drawImage(bmp, -(bmp.width * sc) / 2, -(bmp.height * sc) / 2, bmp.width * sc, bmp.height * sc);
+  try { bmp.close?.(); } catch { /* ignore */ }
+  const jpg = await new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+  if (!jpg) throw new Error('تعذر تجهيز الصورة');
+  return { bytes: new Uint8Array(await jpg.arrayBuffer()), w: cw, h: ch };
+}
+
+function bookMaker(presetSubject) {
+  const items = [];
+  const name = h('input', { class: 'inp', placeholder: 'مثال: كيمياء الباب الثالث', 'aria-label': 'اسم الكتاب' });
+  const sel = subjectSelect(presetSubject || (isSubject(S.view) ? S.view : 'other'));
+  const qual = h('select', { class: 'inp', 'aria-label': 'الجودة' },
+    h('option', { value: 'std' }, 'حجم معقول (مستحسن)'),
+    h('option', { value: 'high' }, 'جودة أعلى (الملف أكبر)'));
+  const grid = h('div', { class: 'bmk-grid' });
+  const stat = h('p', { class: 'lbl' }, 'ضيف صور الصفحات، وتقدر ترتبها بعد كده.');
+  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const shoot = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+
+  const pageNo = v => {
+    if (v == null || v === '') return NaN;
+    const s = String(v).replace(/[\u0660-\u0669]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    const n = parseInt(s, 10);
+    return Number.isFinite(n) ? n : NaN;
+  };
+  const sortByPages = () => {
+    const numbered = items.filter(it => !isNaN(pageNo(it.pg))).sort((a, b) => pageNo(a.pg) - pageNo(b.pg));
+    const rest = items.filter(it => isNaN(pageNo(it.pg)));
+    items.length = 0; items.push(...numbered, ...rest);
+    draw();
+    toast(numbered.length ? 'اترتبوا حسب أرقام الصفحات' : 'مفيش أرقام مكتوبة لسه');
+  };
+  const autoNumber = () => { items.forEach((it, i) => { it.pg = String(i + 1); }); draw(); };
+  const fillSeq = () => {
+    const known = items.map((it, i) => ({ i, v: pageNo(it.pg) })).filter(x => !isNaN(x.v));
+    let filled = 0;
+    for (let k = 0; k < known.length - 1; k++) {
+      const a = known[k], b = known[k + 1];
+      const gap = b.i - a.i, diff = b.v - a.v;
+      if (gap > 1 && gap === diff) {
+        for (let j = a.i + 1; j < b.i; j++) {
+          if (!isNaN(pageNo(items[j].pg))) continue;
+          items[j].pg = String(a.v + (j - a.i)); items[j].seq = true; filled++;
+        }
+      }
+    }
+    return filled;
+  };
+  const move = (i, d) => { const j = i + d; if (j < 0 || j >= items.length) return; const [x] = items.splice(i, 1); items.splice(j, 0, x); draw(); };
+  const draw = () => {
+    grid.replaceChildren(...items.map((it, i) => h('figure', { class: 'bmk-it' },
+      h('img', { src: it.url, alt: '' }),
+      h('b', { class: 'bmk-n' }, String(i + 1)),
+      h('input', { class: 'bmk-pg' + (it.ai ? ' ai' : '') + (it.seq ? ' seq' : ''), 'data-mic': '1', inputmode: 'numeric', placeholder: 'رقم', value: it.pg || '', 'aria-label': 'رقم الصفحة المطبوع', title: it.ai ? 'رقم مقروء آليًا — راجعه' : 'رقم الصفحة',
+        oninput: e => { it.pg = e.target.value.replace(/[^\d\u0660-\u0669]/g, ''); it.ai = false; it.seq = false; e.target.classList.remove('ai', 'seq'); },
+        onkeydown: e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const all = [...grid.querySelectorAll('.bmk-pg')];
+          const nx = all[all.indexOf(e.target) + 1];
+          if (nx) { nx.focus(); nx.select(); } else e.target.blur();
+        } }),
+      h('div', { class: 'bmk-acts' },
+        h('button', { type: 'button', class: 'ib', 'aria-label': 'قدّم الصفحة', onclick: () => move(i, -1) }, '⬆'),
+        h('button', { type: 'button', class: 'ib', 'aria-label': 'أخّر الصفحة', onclick: () => move(i, 1) }, '⬇'),
+        h('button', { type: 'button', class: 'ib', 'aria-label': 'لف الصورة', onclick: () => { it.rot = (it.rot + 90) % 360; draw(); } }, '↻'),
+        h('button', { type: 'button', class: 'ib', 'aria-label': 'شيل الصورة', onclick: () => { URL.revokeObjectURL(it.url); items.splice(i, 1); draw(); } }, '✕')))));
+    stat.textContent = items.length
+      ? items.length + ' صفحة جاهزة. اكتب رقم الصفحة اللي في الكتاب جوه المربع الصغير واضغط «ترتيب بالأرقام».'
+      : 'ضيف صور الصفحات، وتقدر ترتبها بعد كده.';
+  };
+  const add = list => {
+    for (const f of list) {
+      if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|heic|heif|bmp)$/i.test(f.name)) continue;
+      items.push({ blob: f, rot: 0, url: URL.createObjectURL(f), name: f.name });
+    }
+    draw();
+  };
+  input.addEventListener('change', e => { add([...e.target.files]); e.target.value = ''; });
+  shoot.addEventListener('change', e => { add([...e.target.files]); e.target.value = ''; });
+  draw();
+
+  async function build(btn) {
+    if (!items.length) { toast('ضيف صورة واحدة على الأقل'); return false; }
+    const maxSide = qual.value === 'high' ? 2000 : 1500;
+    const q = qual.value === 'high' ? 0.88 : 0.8;
+    btn.disabled = true;
+    try {
+      const pages = [];
+      for (let i = 0; i < items.length; i++) {
+        btn.textContent = 'بجهّز صفحة ' + (i + 1) + ' من ' + items.length;
+        await new Promise(r => setTimeout(r, 16));
+        pages.push(await photoToJpeg(items[i].blob, maxSide, q, items[i].rot));
+      }
+      btn.textContent = 'بجمع الكتاب';
+      await new Promise(r => setTimeout(r, 16));
+      const blob = buildPdfBlob(pages);
+      const title = name.value.trim() || ('كتاب ' + new Date().toLocaleDateString('ar-EG'));
+      const rec = { id: uid(), name: title.replace(/\.pdf$/i, '') + '.pdf', subject: sel.value, kind: 'pdf', type: 'application/pdf', added: Date.now(), size: blob.size, opened: 0, pos: 1, prog: 0, total: pages.length, src: 'photos' };
+      await DB.put('blobs', { id: rec.id, blob });
+      await DB.put('files', rec);
+      S.files.push(rec);
+      items.forEach(it => URL.revokeObjectURL(it.url));
+      renderAll(); showStorage();
+      toast('اتعمل الكتاب: ' + pages.length + ' صفحة', true);
+      makeThumb(rec, blob).then(() => DB.put('files', rec)).then(() => renderGrid()).catch(() => {});
+      return true;
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'اصنع الكتاب';
+      toast('تعذر صنع الكتاب: ' + (e?.message || 'خطأ'));
+      return false;
+    }
+  }
+
+  modal({
+    title: 'صنع كتاب من صور',
+    body: h('div', { class: 'bmk' },
+      h('div', {}, h('div', { class: 'lbl' }, 'اسم الكتاب'), name),
+      h('div', {}, h('div', { class: 'lbl' }, 'المادة'), sel),
+      h('div', { class: 'bmk-btns' },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => input.click() }, '🖼️ اختار صور'),
+        h('button', { class: 'btn', type: 'button', onclick: () => shoot.click() }, '📷 صوّر صفحة'),
+        h('button', { class: 'btn primary', type: 'button', onclick: e => readPageNumbers(e.currentTarget, items, draw, fillSeq) }, '🤖 اقرا الأرقام'),
+        h('button', { class: 'btn', type: 'button', onclick: sortByPages }, 'ترتيب بالأرقام'),
+        h('button', { class: 'btn', type: 'button', onclick: autoNumber }, 'ترقيم تلقائي'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { items.sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true })); draw(); } }, 'ترتيب بالأسماء')),
+      grid, stat,
+      h('div', {}, h('div', { class: 'lbl' }, 'الجودة'), qual),
+      input, shoot),
+    actions: [
+      { label: 'اصنع الكتاب', cls: 'primary', run: btn => build(btn) },
+      { label: 'إلغاء', run: () => { items.forEach(it => URL.revokeObjectURL(it.url)); } }
+    ]
+  });
+  setTimeout(() => name.focus(), 60);
 }
 
 /* ---------- wiring ---------- */
