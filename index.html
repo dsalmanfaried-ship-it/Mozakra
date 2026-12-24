@@ -189,6 +189,35 @@ dialog::backdrop{background:rgba(10,14,20,.55)}
 .pdfwrap{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:12px;width:100%;min-width:max-content}
 .pg{position:relative;flex:none;margin-inline:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.28);direction:ltr}
 .pg canvas{display:block;width:100%;height:100%}
+/* بسم الله intro shown over a file while it loads */
+.vbism{position:fixed;inset:0;z-index:150;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;cursor:pointer;color:#f6ecd2;
+  background:radial-gradient(circle at 50% 40%,#12564a 0,#0b3d34 58%,#06241f 100%);transition:opacity .32s ease,visibility .32s}
+.vbism[hidden]{display:none}
+.vbism.out{opacity:0;visibility:hidden;pointer-events:none}
+.vbism .geo{width:62px;height:62px;margin:0}
+.vbism .bism{font-size:clamp(1.7rem,7.6vw,2.9rem);animation:bismIn .7s cubic-bezier(.2,.7,.2,1) both}
+/* the Basmala is set in Cairo: the calligraphic faces in this build do not join the letters correctly */
+.splash .bism,.vbism .bism{font-family:'Cairo','Segoe UI',Tahoma,sans-serif;font-weight:700;letter-spacing:0}
+.splash .bism{font-size:clamp(1.6rem,6.6vw,2.6rem)}
+.splash .sgreet{font-family:'Cairo','Segoe UI',Tahoma,sans-serif}
+.vbism .bline{display:block;width:min(52vw,220px);height:1px;margin-top:6px;background:linear-gradient(90deg,transparent,#d9b45a,transparent);transform:scaleX(.2);opacity:0;animation:blineIn .75s ease .3s both}
+@keyframes blineIn{from{transform:scaleX(.2);opacity:0}to{transform:none;opacity:.9}}
+.vbism .geo .ln{stroke-dashoffset:0;animation:none}
+@keyframes bismIn{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.vbism{transition:none}.vbism .bism,.vbism .bline{animation:none}}
+
+/* ذكر دوري: a calm card, never a blocking dialog */
+.dhikr{position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);margin:auto;width:max-content;max-width:min(92vw,430px);z-index:96;
+  display:flex;align-items:center;gap:10px;padding:11px 12px 11px 14px;border-radius:16px;background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  box-shadow:var(--shadow);opacity:0;transform:translateY(12px);transition:opacity .3s ease,transform .3s ease;pointer-events:none}
+.dhikr.on{opacity:1;transform:none;pointer-events:auto}
+.dhikr[hidden]{display:none}
+.dhikr .dk{flex:none;font-size:.7rem;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 8px}
+.dhikr .dt{font-family:'Cairo','Segoe UI',Tahoma,sans-serif;font-weight:700;font-size:1.06rem;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dhikr .dx{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:var(--surface2);color:var(--muted);font-size:1rem;line-height:1}
+body.noscroll .dhikr{bottom:calc(env(safe-area-inset-bottom,0px) + 78px)}
+@media (prefers-reduced-motion:reduce){.dhikr{transition:none}}
+
 /* a page is sized by two variables on the wrapper and its own aspect ratio, so zooming writes 2 styles, not N */
 .pdfwrap{--sw:0;--sh:0;--dar:1.4142;--diw:0.7071}
 .pdfwrap[data-fit="width"] .pg{width:calc(var(--sw)*1px);height:calc(var(--sw)*var(--ar,var(--dar))*1px)}
@@ -632,7 +661,7 @@ body.selmode #app main{padding-block-end:96px}
   </main>
 
   <footer class="foot">
-    <span class="bk"><button id="bkSave" class="btn" type="button">💾 حفظ نسخة احتياطية</button><button id="bkLoad" class="btn" type="button">📂 استرجاع نسخة</button></span>
+    <span class="bk"><button id="dhikrBtn" class="btn" type="button">🔔 ذكر</button><button id="bkSave" class="btn" type="button">💾 حفظ نسخة احتياطية</button><button id="bkLoad" class="btn" type="button">📂 استرجاع نسخة</button></span>
     <span class="dict" id="dictBox"></span>
     <span id="store"></span>
     <span id="net"></span>
@@ -664,6 +693,15 @@ body.selmode #app main{padding-block-end:96px}
   </div>
   <button id="vReveal" class="vreveal" type="button" aria-label="إظهار الأزرار" title="إظهار الأزرار">⌄</button>
   <div id="vFoot" class="vfoot"></div>
+</div>
+
+<div id="vBism" class="vbism" role="presentation" hidden>
+  <svg class="geo" viewBox="0 0 200 200" aria-hidden="true" fill="none" stroke-linejoin="round">
+    <rect class="ln" style="--d:0" x="42" y="42" width="116" height="116" pathLength="1"/>
+    <rect class="ln" style="--d:1" x="42" y="42" width="116" height="116" transform="rotate(45 100 100)" pathLength="1"/>
+  </svg>
+  <div class="bism">بسم الله الرحمن الرحيم</div>
+  <i class="bline" aria-hidden="true"></i>
 </div>
 
 <dialog id="dlg"></dialog>
@@ -1494,6 +1532,7 @@ async function openFile(id) {
   vw.hidden = false; document.body.classList.add('noscroll'); pushViewerState();
   const sj = subj(rec.subject), tu = thumbOf(rec);
   vw.classList.add('sj'); vw.style.setProperty('--h', sj.hue); vw.style.setProperty('--cs', (sj.sat ?? 62) + '%');
+  bismalaStart();
   stage.append(h('div', { class: 'opening' },
     tu ? h('img', { class: 'ocover', src: tu, alt: '' }) : h('span', { class: 'loader big', 'aria-hidden': 'true' }),
     h('b', {}, rec.name),
@@ -1503,7 +1542,9 @@ async function openFile(id) {
   try {
     stage.replaceChildren();
     V.cur = await VIEWERS[rec.kind](ctx);
+    await bismDone; /* the file loads behind the intro, not after it */
   } catch (e) {
+    bismalaEnd();
     stage.className = 'stage';
     stage.replaceChildren(h('div', { class: 'verr' }, h('h2', {}, 'تعذر فتح الملف'), h('p', {}, e?.message || 'حدث خطأ غير متوقع.')));
   }
@@ -1533,6 +1574,7 @@ function closeViewer() {
   try { V.wake?.release?.(); } catch { /* ignore */ } V.wake = null;
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   stage.replaceChildren(); foot.replaceChildren(); tools.replaceChildren(); side.replaceChildren();
+  bismalaEnd();
   vw.hidden = true; document.body.classList.remove('noscroll');
   if (viewerPushed) { viewerPushed = false; try { history.back(); } catch { /* ignore */ } }
   renderAll();
@@ -1548,9 +1590,14 @@ function cheer(r, st) {
   else if (r.kind !== 'pdf' && r.prog - st.prog >= 0.05) toast(`أحسنت! وصلت لـ ${Math.round(r.prog * 100)}%`, true);
 }
 
+/* a reminder must never land in the middle of a zoom gesture */
+let zoomBusy = 0;
+const busyOn = () => { zoomBusy++; };
+const busyOff = () => { zoomBusy = Math.max(0, zoomBusy - 1); };
+
 /* pinch to zoom on touch screens; calls onScale(ratio) when the gesture ends */
 function pinchZoom(el, onScale, range) {
-  let d0 = 0, ratio = 1, target = null, mid = null, raf = 0, dx = 0, dy = 0, cur = null;
+  let d0 = 0, ratio = 1, target = null, mid = null, raf = 0, dx = 0, dy = 0, cur = null, counting = false;
   const pan = onScale.length > 2;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   const apply = () => { raf = 0; if (target && d0) target.style.transform = pan ? `translate(${dx}px,${dy}px) scale(${ratio})` : `scale(${ratio})`; };
@@ -1560,6 +1607,7 @@ function pinchZoom(el, onScale, range) {
   };
   el.addEventListener('touchstart', e => {
     if (e.touches.length !== 2) return;
+    if (!counting) { counting = true; busyOn(); }
     d0 = dist(e.touches) || 1; ratio = 1; dx = dy = 0; cur = null; target = el.firstElementChild;
     mid = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
     if (target) {
@@ -1578,12 +1626,13 @@ function pinchZoom(el, onScale, range) {
     }
   }, { passive: false });
   el.addEventListener('touchend', e => {
+    if (counting && e.touches.length < 2) { counting = false; busyOff(); }
     if (d0 && e.touches.length < 2) {
       const r = ratio, m = mid, c = cur; d0 = 0; reset();
       if (Math.abs(r - 1) > 0.04) onScale(r, m, c);
     }
   });
-  el.addEventListener('touchcancel', () => { d0 = 0; reset(); });
+  el.addEventListener('touchcancel', () => { if (counting) { counting = false; busyOff(); } d0 = 0; reset(); });
 }
 const idle = () => new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 300 }));
 
@@ -2425,21 +2474,23 @@ async function pdfViewer(ctx) {
   const commitZoom = (r, a) => setZoom('custom', curF() * r, a || centerPt());
   const rOk = r => clamp(r, 0.4 / curF(), 5 / curF());
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let anim = 0, pend = null;
+  let anim = 0, pend = null, animBusy = false;
+  const animOn = () => { if (!animBusy) { animBusy = true; busyOn(); } };
+  const animOff = () => { if (animBusy) { animBusy = false; busyOff(); } };
   const clearPv = () => { wrap.style.transform = ''; wrap.style.willChange = ''; };
-  function flush() { if (!anim) return; cancelAnimationFrame(anim); anim = 0; clearPv(); const c = pend; pend = null; if (c) c(); }
+  function flush() { if (!anim) return; cancelAnimationFrame(anim); anim = 0; clearPv(); animOff(); const c = pend; pend = null; if (c) c(); }
   /* smooth zoom: animates the whole page stack on the GPU (follows the screen's refresh rate), then re-renders once */
   function smoothZoom(r, at, commit) {
     flush();
     if (calm) { commit(); return; }
     const tr = wrap.getBoundingClientRect(), t0 = performance.now(), D = 230;
     wrap.style.transformOrigin = `${at.x - tr.left}px ${at.y - tr.top}px`; wrap.style.willChange = 'transform';
-    pend = commit;
+    pend = commit; animOn();
     const step = now => {
       const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
       wrap.style.transform = `scale(${1 + (r - 1) * e})`;
       if (k < 1) { anim = requestAnimationFrame(step); return; }
-      anim = 0; pend = null; clearPv(); commit();
+      anim = 0; pend = null; clearPv(); animOff(); commit();
     };
     anim = requestAnimationFrame(step);
   }
@@ -2544,17 +2595,19 @@ async function pdfViewer(ctx) {
   const layoutSoon = debounce(() => { M = stageBox(); readBox(); applyScale(); }, 60);
 
   pinchZoom(stage, (r, at, to) => { flush(); commitZoom(r, at); if (to) { stage.scrollLeft -= to.x - at.x; stage.scrollTop -= to.y - at.y; } }, () => [0.4 / curF(), 5 / curF()]);
-  let wheelAcc = 1, wheelAt = null, wheelRaf = 0;
+  let wheelAcc = 1, wheelAt = null, wheelRaf = 0, wheelBusy = false;
   const wheelShow = () => { wheelRaf = 0; wrap.style.transform = `scale(${wheelAcc})`; };
   const wheelApply = debounce(() => {
     const r = wheelAcc, at = wheelAt; wheelAcc = 1;
     if (wheelRaf) { cancelAnimationFrame(wheelRaf); wheelRaf = 0; }
     clearPv(); commitZoom(r, at);
+    if (wheelBusy) { wheelBusy = false; busyOff(); }
   }, 140);
   const onWheel = e => {
     if (!e.ctrlKey) return;
     e.preventDefault(); flush();
     if (wheelAcc === 1) { const tr = wrap.getBoundingClientRect(); wrap.style.transformOrigin = `${e.clientX - tr.left}px ${e.clientY - tr.top}px`; wrap.style.willChange = 'transform'; wheelAt = { x: e.clientX, y: e.clientY }; }
+    if (!wheelBusy) { wheelBusy = true; busyOn(); }
     wheelAcc = clamp(wheelAcc * Math.exp(-e.deltaY * 0.01), 0.4 / curF(), 5 / curF());
     if (!wheelRaf) wheelRaf = requestAnimationFrame(wheelShow);
     wheelApply();
@@ -3158,7 +3211,134 @@ function bookMaker(presetSubject) {
   setTimeout(() => name.focus(), 60);
 }
 
+/* ---------- بسم الله intro: an overlay while the file loads, skipped by a tap ---------- */
+const bismEl = $('#vBism');
+let bismDone = Promise.resolve();
+function bismalaStart() {
+  if (!bismEl) return bismDone;
+  bismEl.classList.remove('out'); bismEl.hidden = false;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dur = reduced ? 420 : 850; /* quick on purpose: it runs over the load, never instead of it */
+  bismDone = new Promise(res => {
+    let done = false;
+    const fin = () => {
+      if (done) return; done = true;
+      clearTimeout(t); bismEl.removeEventListener('pointerdown', fin);
+      bismEl.classList.add('out');
+      setTimeout(() => { bismEl.hidden = true; }, 340);
+      res();
+    };
+    const t = setTimeout(fin, dur);
+    bismEl.addEventListener('pointerdown', fin);
+  });
+  return bismDone;
+}
+function bismalaEnd() {
+  if (!bismEl) return;
+  bismEl.classList.add('out'); bismEl.hidden = true;
+}
+
+/* ---------- ذكر دوري: a calm card, adjustable, never in the middle of a zoom ---------- */
+const ADHKAR = [
+  'سبحان الله',
+  'الحمد لله',
+  'لا إله إلا الله',
+  'الله أكبر',
+  'لا حول ولا قوة إلا بالله',
+  'أستغفر الله وأتوب إليه',
+  'اللهم صلِّ وسلِّم على نبينا محمد ﷺ'
+];
+const DHIKR_STEPS = [0, 15, 30, 60, 120];
+const dhikrMin = () => { const v = +ls.get('mz-dhikr', 30); return DHIKR_STEPS.includes(v) ? v : 30; };
+let dhikrTimer = 0, dhikrCard = null, dhikrHideT = 0;
+const dhikrBlocked = () => zoomBusy > 0 || !!$('#dlg[open]') || !!$('.opening') || !!(bismEl && !bismEl.hidden);
+function dhikrNode() {
+  if (dhikrCard) return dhikrCard;
+  dhikrCard = h('div', { class: 'dhikr', role: 'status', 'aria-live': 'polite', hidden: true },
+    h('span', { class: 'dk' }, 'ذكر'),
+    h('b', { class: 'dt' }, ''),
+    h('button', { class: 'dx', type: 'button', 'aria-label': 'إغلاق الذكر', onclick: () => dhikrHide() }, '×'));
+  document.body.append(dhikrCard);
+  return dhikrCard;
+}
+function dhikrHide() {
+  clearTimeout(dhikrHideT);
+  if (!dhikrCard) return;
+  dhikrCard.classList.remove('on');
+  dhikrHideT = setTimeout(() => { if (dhikrCard) dhikrCard.hidden = true; }, 320);
+}
+function dhikrShow(text) {
+  const c = dhikrNode();
+  c.querySelector('.dt').textContent = text;
+  clearTimeout(dhikrHideT);
+  c.hidden = false;
+  requestAnimationFrame(() => c.classList.add('on'));
+  dhikrHideT = setTimeout(dhikrHide, 14000);
+}
+function dhikrNotify(text) {
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('ذكر', { body: text, icon: 'icon-192.png', tag: 'mz-dhikr' });
+  } catch { /* ignore */ }
+}
+function dhikrNext(delay) {
+  clearTimeout(dhikrTimer);
+  const m = dhikrMin();
+  if (!m) return;
+  dhikrTimer = setTimeout(dhikrTick, delay != null ? delay : m * 60000);
+}
+function dhikrTick() {
+  if (document.hidden) { dhikrNext(); return; }
+  if (dhikrBlocked()) { dhikrNext(6000); return; } /* never cut into a pinch, a zoom or a dialog */
+  const i = (+ls.get('mz-dhikr-i', -1) + 1) % ADHKAR.length;
+  ls.set('mz-dhikr-i', i);
+  dhikrShow(ADHKAR[i]);
+  dhikrNext();
+}
+function dhikrLabel() {
+  const b = $('#dhikrBtn'); if (!b) return;
+  b.textContent = dhikrMin() ? '🔔 ذكر' : '🔕 ذكر';
+  b.title = dhikrMin() ? `ذكر كل ${dhikrMin()} دقيقة` : 'الذكر مقفول';
+}
+function dhikrSettings() {
+  const sel = h('select', { class: 'tsel', 'aria-label': 'كل قد إيه' },
+    DHIKR_STEPS.map(v => h('option', { value: v, selected: v === dhikrMin() }, v ? `كل ${v} دقيقة` : 'مقفول')));
+  const permState = h('span', { class: 'lbl' }, '');
+  const permBtn = h('button', { class: 'btn', type: 'button' }, 'تفعيل إشعارات النظام');
+  const syncPerm = () => {
+    const has = 'Notification' in window;
+    const p = has ? Notification.permission : 'unsupported';
+    permBtn.hidden = !has || p === 'granted';
+    permState.textContent = !has ? 'المتصفح ده مش بيدعم إشعارات النظام'
+      : p === 'granted' ? 'إشعارات النظام: مفعّلة ✓'
+      : p === 'denied' ? 'إشعارات النظام مرفوضة من إعدادات المتصفح'
+      : 'إشعارات النظام: مقفولة';
+  };
+  sel.onchange = () => {
+    ls.set('mz-dhikr', +sel.value);
+    dhikrNext(); dhikrLabel();
+    toast(+sel.value ? `هفكّرك بذكر كل ${sel.value} دقيقة` : 'قفلت الذكر');
+  };
+  permBtn.onclick = async () => {
+    try {
+      const p = await Notification.requestPermission();
+      syncPerm();
+      toast(p === 'granted' ? 'تم تفعيل إشعارات النظام' : 'المتصفح رفض الإشعارات');
+    } catch { toast('الإشعارات مش متاحة هنا'); }
+  };
+  syncPerm();
+  modal({
+    title: 'ذكر دوري',
+    body: h('div', {},
+      h('p', { class: 'lbl' }, 'هيظهرلك ذكر هادي في آخر الشاشة كل فترة وانت بتذاكر. مش بيوقف القراءة ولا بياخد مكان الصفحة.'),
+      h('div', { class: 'optrow' }, h('span', { class: 'lbl' }, 'التذكير'), sel),
+      h('div', { class: 'optrow' }, permBtn, permState),
+      h('p', { class: 'lbl' }, 'إشعارات النظام بتظهر وانت فاتح التطبيق بس (ولو التطبيق في الخلفية). التطبيق لو مقفول مش هيوصلك حاجة.')),
+    actions: [{ label: 'تمام', cls: 'primary' }]
+  });
+}
+
 /* ---------- wiring ---------- */
+$('#dhikrBtn').addEventListener('click', () => dhikrSettings());
 $('#addBtn').addEventListener('click', () => pickFiles());
 $('#fileInput').addEventListener('change', e => { const l = [...e.target.files]; if (l.length) addFiles(l); });
 $('#vClose').addEventListener('click', closeViewer);
@@ -3322,6 +3502,8 @@ const ready = (async function init() {
   S.files = files; S.custom = meta?.list || [];
   S.hw = (hwRow?.list || []).filter(x => !x.done || Date.now() - x.doneAt < 7 * 864e5);
   document.body.classList.add('boot');
+  dhikrLabel(); dhikrNext();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(dhikrTimer); else dhikrNext(); });
   renderAll(true); showStorage(); showBackupHint();
   setTimeout(() => document.body.classList.remove('boot'), 800);
 })();

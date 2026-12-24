@@ -1,5 +1,5 @@
 /* Service worker: caches the whole app so it works fully offline. Bump VERSION on every change. */
-const VERSION = 'v2.4.2';
+const VERSION = 'v2.5.0';
 const CACHE = `mozakra-${VERSION}`;
 /* the app itself must be cached or installing fails (and is retried); icons are best effort so a missing one never breaks offline */
 const CORE = ['./', 'index.html'];
